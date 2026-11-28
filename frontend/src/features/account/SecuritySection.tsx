@@ -5,7 +5,8 @@ import { ChangePasswordDialog } from '@/features/auth/pages/ChangePasswordRoute'
 import { accountApi } from '@/services/api/accountApi';
 import type { ApiUser } from '@/services/api/contracts';
 import { TwoFactorSettings } from './TwoFactorSettings';
-import { formatDateTime, LoadingRows, QueryError, SettingsCard } from './shared';
+import { LoadingRows, QueryError, SettingsCard } from './shared';
+import { formatDateTime } from './formatDateTime';
 
 const actionLabels: Record<string, string> = {
   'auth.login': 'Signed in',

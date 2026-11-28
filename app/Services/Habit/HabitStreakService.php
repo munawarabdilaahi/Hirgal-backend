@@ -5,6 +5,7 @@ namespace App\Services\Habit;
 use App\Enums\HabitFrequency;
 use App\Enums\HabitLogStatus;
 use App\Models\Habit;
+use App\Models\HabitLog;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -32,6 +33,57 @@ class HabitStreakService
     }
 
     /**
+     * Calculate comprehensive streak and completion metrics for multiple habits in a single batch query.
+     *
+     * @param  iterable<Habit>  $habits
+     * @return array<int, array{
+     *     current_streak: int,
+     *     longest_streak: int,
+     *     total_completed: int,
+     *     total_skipped: int,
+     *     total_failed: int,
+     *     completion_rate: float
+     * }>
+     */
+    public function calculateBatchStats(iterable $habits, ?CarbonInterface $asOfDate = null, ?string $timezone = null): array
+    {
+        $habitsCollection = collect($habits);
+        if ($habitsCollection->isEmpty()) {
+            return [];
+        }
+
+        $tz = $timezone ?: 'UTC';
+        $today = ($asOfDate ? $asOfDate->copy() : Carbon::now($tz))->setTimezone($tz)->startOfDay();
+
+        $habitIds = $habitsCollection->pluck('id')->filter()->all();
+        if (empty($habitIds)) {
+            return [];
+        }
+
+        // Find the earliest valid tracking history start across all habits
+        $earliestHistoryStart = $habitsCollection->map(function (Habit $habit) use ($tz): Carbon {
+            return Carbon::parse($habit->created_at ?? now())->setTimezone($tz)->startOfDay();
+        })->min();
+
+        $allLogs = HabitLog::query()
+            ->whereIn('habit_id', $habitIds)
+            ->whereDate('logged_date', '>=', $earliestHistoryStart->format('Y-m-d'))
+            ->get()
+            ->groupBy('habit_id');
+
+        $statsMap = [];
+        foreach ($habitsCollection as $habit) {
+            $historyStart = Carbon::parse($habit->created_at ?? now())->setTimezone($tz)->startOfDay();
+            $habitLogs = $allLogs->get($habit->id, collect())
+                ->filter(fn ($log) => Carbon::parse($log->logged_date)->format('Y-m-d') >= $historyStart->format('Y-m-d'));
+
+            $statsMap[$habit->id] = $this->calculateStatsFromLogs($habit, $today, $tz, $habitLogs);
+        }
+
+        return $statsMap;
+    }
+
+    /**
      * Calculate comprehensive streak and completion metrics for a habit.
      *
      * @return array{
@@ -53,10 +105,27 @@ class HabitStreakService
         // records are preserved in storage but excluded from all statistics.
         $historyStart = Carbon::parse($habit->created_at ?? now())->setTimezone($tz)->startOfDay();
 
-        /** @var Collection<string, mixed> $logsByDate */
+        /** @var Collection<string, mixed> $logs */
         $logs = $habit->logs()
             ->whereDate('logged_date', '>=', $historyStart->format('Y-m-d'))
             ->get();
+
+        return $this->calculateStatsFromLogs($habit, $today, $tz, $logs);
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $logs
+     * @return array{
+     *     current_streak: int,
+     *     longest_streak: int,
+     *     total_completed: int,
+     *     total_skipped: int,
+     *     total_failed: int,
+     *     completion_rate: float
+     * }
+     */
+    private function calculateStatsFromLogs(Habit $habit, CarbonInterface $today, string $tz, Collection $logs): array
+    {
         $logsByDate = $logs->keyBy(fn ($log): string => Carbon::parse($log->logged_date)->format('Y-m-d'));
 
         $totalCompleted = $logs->where('status', HabitLogStatus::Completed)->count();

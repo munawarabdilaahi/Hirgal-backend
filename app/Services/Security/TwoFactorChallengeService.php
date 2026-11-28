@@ -3,6 +3,7 @@
 namespace App\Services\Security;
 
 use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -83,6 +84,32 @@ class TwoFactorChallengeService
     }
 
     /**
+     * Invalidate/revoke a challenge nonce directly.
+     */
+    public function invalidateNonce(string $nonce): void
+    {
+        Cache::put("2fa_challenge_consumed:{$nonce}", true, now()->addSeconds(self::TTL_SECONDS));
+        Cache::forget("2fa_challenge:{$nonce}");
+    }
+
+    /**
+     * Invalidate/revoke a challenge token.
+     */
+    public function invalidateChallenge(string $challengeToken): void
+    {
+        try {
+            $json = Crypt::decryptString($challengeToken);
+            $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+
+            if (isset($payload['nonce'])) {
+                $this->invalidateNonce($payload['nonce']);
+            }
+        } catch (\Throwable) {
+            // Ignore malformed token invalidations
+        }
+    }
+
+    /**
      * Verify the code against the challenge and complete authentication.
      *
      * @return array{user: User, token: string}
@@ -104,98 +131,120 @@ class TwoFactorChallengeService
         }
 
         $nonce = $payload['nonce'];
-        $attemptsKey = "2fa_challenge_attempts:{$nonce}";
-        $attempts = (int) Cache::get($attemptsKey, 0);
+        $lock = Cache::lock("2fa_challenge_lock:{$nonce}", 10);
 
-        if ($attempts >= self::MAX_ATTEMPTS) {
-            $this->invalidateChallenge($challengeToken);
+        try {
+            return $lock->block(5, function () use ($challengeToken, $code, $isRecovery, $deviceName, $nonce): array {
+                // Re-verify challenge consumption and validity after acquiring the distributed lock
+                $payload = $this->getChallenge($challengeToken);
 
-            throw ValidationException::withMessages([
-                'challenge' => ['Too many failed verification attempts. Please sign in again.'],
-            ]);
-        }
-
-        return DB::transaction(function () use ($payload, $challengeToken, $code, $isRecovery, $deviceName, $attemptsKey, &$attempts): array {
-            $nonce = $payload['nonce'];
-            $locked = User::query()->lockForUpdate()->find($payload['user_id']);
-
-            if (! $locked || ! $locked->isActive() || ! $locked->hasTwoFactorAuthentication()) {
-                $this->invalidateChallenge($challengeToken);
-
-                throw ValidationException::withMessages([
-                    'challenge' => ['Unable to complete two-factor authentication. Please sign in again.'],
-                ]);
-            }
-
-            $trimmedCode = trim($code);
-            $verified = false;
-
-            $secret = (string) $locked->two_factor_secret;
-            if (! $isRecovery && $secret !== '' && $this->twoFactor->confirmCode($locked, $secret, $trimmedCode)) {
-                $verified = true;
-            }
-
-            if (! $verified) {
-                $recoveryCodes = $locked->two_factor_recovery_codes ?? [];
-                $remaining = $this->twoFactor->consumeRecoveryCode($recoveryCodes, $trimmedCode);
-
-                if ($remaining !== null) {
-                    $locked->forceFill(['two_factor_recovery_codes' => $remaining])->save();
-                    $verified = true;
+                if (! $payload) {
+                    throw ValidationException::withMessages([
+                        'challenge' => ['The two-factor authentication challenge has expired or is invalid. Please sign in again.'],
+                    ]);
                 }
-            }
 
-            if (! $verified) {
-                $attempts++;
-                Cache::put($attemptsKey, $attempts, now()->addSeconds(self::TTL_SECONDS));
+                $attemptsKey = "2fa_challenge_attempts:{$nonce}";
+                $attempts = (int) Cache::get($attemptsKey, 0);
 
                 if ($attempts >= self::MAX_ATTEMPTS) {
-                    $this->invalidateChallenge($challengeToken);
+                    $this->invalidateNonce($nonce);
 
                     throw ValidationException::withMessages([
                         'challenge' => ['Too many failed verification attempts. Please sign in again.'],
                     ]);
                 }
 
-                $errorKey = $isRecovery ? 'recovery_code' : 'code';
+                $user = User::query()->find($payload['user_id']);
+                if (! $user || ! $user->isActive() || ! $user->hasTwoFactorAuthentication()) {
+                    $this->invalidateNonce($nonce);
 
-                throw ValidationException::withMessages([
-                    $errorKey => ['The authentication code is invalid or has expired.'],
-                ]);
-            }
+                    throw ValidationException::withMessages([
+                        'challenge' => ['Unable to complete two-factor authentication. Please sign in again.'],
+                    ]);
+                }
 
-            // Immediately mark challenge consumed to prevent reuse
-            $this->invalidateChallenge($challengeToken);
+                try {
+                    return DB::transaction(function () use ($payload, $nonce, $code, $isRecovery, $deviceName): array {
+                        $locked = User::query()->lockForUpdate()->find($payload['user_id']);
 
-            $device = $deviceName ?: ($payload['device_name'] ?: 'auth-token');
-            $token = $locked->createToken($device)->plainTextToken;
+                        if (! $locked || ! $locked->isActive() || ! $locked->hasTwoFactorAuthentication()) {
+                            throw new \RuntimeException('INVALID_USER');
+                        }
 
-            $locked->forceFill([
-                'last_login_at' => now(),
-            ])->saveQuietly();
+                        $trimmedCode = trim($code);
+                        $verified = false;
 
-            return [
-                'user' => $locked,
-                'token' => $token,
-            ];
-        });
-    }
+                        $secret = (string) $locked->two_factor_secret;
+                        if (! $isRecovery && $secret !== '' && $this->twoFactor->confirmCode($locked, $secret, $trimmedCode)) {
+                            $verified = true;
+                        }
 
-    /**
-     * Invalidate/revoke a challenge token.
-     */
-    public function invalidateChallenge(string $challengeToken): void
-    {
-        try {
-            $json = Crypt::decryptString($challengeToken);
-            $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+                        if (! $verified) {
+                            $recoveryCodes = $locked->two_factor_recovery_codes ?? [];
+                            $remaining = $this->twoFactor->consumeRecoveryCode($recoveryCodes, $trimmedCode);
 
-            if (isset($payload['nonce'])) {
-                Cache::put("2fa_challenge_consumed:{$payload['nonce']}", true, now()->addSeconds(self::TTL_SECONDS));
-                Cache::forget("2fa_challenge:{$payload['nonce']}");
-            }
-        } catch (\Throwable) {
-            // Ignore malformed token invalidations
+                            if ($remaining !== null) {
+                                $locked->forceFill(['two_factor_recovery_codes' => $remaining])->save();
+                                $verified = true;
+                            }
+                        }
+
+                        if (! $verified) {
+                            throw new \RuntimeException('VERIFICATION_FAILED');
+                        }
+
+                        // Immediately mark challenge consumed to prevent concurrent reuse
+                        $this->invalidateNonce($nonce);
+
+                        $device = $deviceName ?: ($payload['device_name'] ?: 'auth-token');
+                        $token = $locked->createToken($device)->plainTextToken;
+
+                        $locked->forceFill([
+                            'last_login_at' => now(),
+                        ])->saveQuietly();
+
+                        return [
+                            'user' => $locked,
+                            'token' => $token,
+                        ];
+                    });
+                } catch (\RuntimeException $e) {
+                    if ($e->getMessage() === 'INVALID_USER') {
+                        $this->invalidateNonce($nonce);
+
+                        throw ValidationException::withMessages([
+                            'challenge' => ['Unable to complete two-factor authentication. Please sign in again.'],
+                        ]);
+                    }
+
+                    if ($e->getMessage() === 'VERIFICATION_FAILED') {
+                        // Persist failed attempt increment outside transaction so DB rollback does not revert it
+                        $newAttempts = (int) Cache::get($attemptsKey, 0) + 1;
+                        Cache::put($attemptsKey, $newAttempts, now()->addSeconds(self::TTL_SECONDS));
+
+                        if ($newAttempts >= self::MAX_ATTEMPTS) {
+                            $this->invalidateNonce($nonce);
+
+                            throw ValidationException::withMessages([
+                                'challenge' => ['Too many failed verification attempts. Please sign in again.'],
+                            ]);
+                        }
+
+                        $errorKey = $isRecovery ? 'recovery_code' : 'code';
+
+                        throw ValidationException::withMessages([
+                            $errorKey => ['The authentication code is invalid or has expired.'],
+                        ]);
+                    }
+
+                    throw $e;
+                }
+            });
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages([
+                'challenge' => ['The verification request timed out. Please try again.'],
+            ]);
         }
     }
 }

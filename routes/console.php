@@ -39,3 +39,4 @@ Artisan::command('tasks:send-reminders', function (): void {
 
 Schedule::command('tasks:send-reminders')->everyMinute()->onOneServer()->withoutOverlapping(10);
 Schedule::command('sanctum:prune-expired', ['--hours' => 24])->dailyAt('02:00')->onOneServer()->withoutOverlapping(60);
+Schedule::command('hirgal:db-backup', ['--compress' => true])->dailyAt('01:00')->onOneServer()->withoutOverlapping(120);

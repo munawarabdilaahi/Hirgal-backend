@@ -64,9 +64,16 @@ export function TwoFactorSettings({ user, onUserChanged }: { user: ApiUser; onUs
 
   const enabled = Boolean(user.two_factor_enabled);
 
-  useEffect(() => {
+  const [prevSetup, setPrevSetup] = useState(setup);
+  if (setup !== prevSetup) {
+    setPrevSetup(setup);
     if (!setup) {
       setQr(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!setup) {
       return;
     }
     let cancelled = false;

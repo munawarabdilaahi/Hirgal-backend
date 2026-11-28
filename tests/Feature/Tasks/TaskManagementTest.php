@@ -13,6 +13,8 @@ use App\Models\Role;
 use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\User;
+use App\Services\Task\TaskService;
+use Carbon\CarbonImmutable;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -808,5 +810,91 @@ class TaskManagementTest extends TestCase
             'task_id' => $task->id,
             'user_id' => $this->member->id,
         ]);
+    }
+
+    public function test_schedule_summary_consolidates_and_correctly_counts_all_schedule_buckets(): void
+    {
+        $today = CarbonImmutable::today($this->owner->timezone);
+        $taskService = app(TaskService::class);
+
+        // 1. Overdue task (open, due in past)
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::InProgress,
+            'due_date' => $today->subDays(2)->toDateTimeString(),
+        ]);
+
+        // 2. Today tasks (one in progress, one done)
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::InProgress,
+            'due_date' => $today->toDateTimeString(),
+        ]);
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::Done,
+            'due_date' => $today->toDateTimeString(),
+        ]);
+
+        // 3. Tomorrow task (open)
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::Todo,
+            'due_date' => $today->addDay()->toDateTimeString(),
+        ]);
+
+        // 4. Upcoming task (open, due in 2 days)
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::Todo,
+            'due_date' => $today->addDays(2)->toDateTimeString(),
+        ]);
+
+        // 5. Other tasks (null due date, future due date, closed past task)
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::Todo,
+            'due_date' => null,
+        ]);
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::Todo,
+            'due_date' => $today->addDays(5)->toDateTimeString(),
+        ]);
+        Task::factory()->create([
+            'project_id' => $this->project->id,
+            'creator_id' => $this->owner->id,
+            'status' => TaskStatus::Done,
+            'due_date' => $today->subDays(3)->toDateTimeString(),
+        ]);
+
+        $summary = $taskService->scheduleSummary($this->owner, []);
+
+        $this->assertSame(1, $summary['overdue']);
+        $this->assertSame(2, $summary['today']);
+        $this->assertSame(1, $summary['tomorrow']);
+        $this->assertSame(1, $summary['upcoming']);
+        $this->assertSame(3, $summary['other']);
+        $this->assertSame(1, $summary['due_today']);
+        $this->assertSame(1, $summary['due_tomorrow']);
+        $this->assertSame(1, $summary['done_today']);
+
+        // Verify API endpoint with_schedule=1 returns the consolidated summary
+        $response = $this->getJson('/api/v1/tasks?with_schedule=1', $this->auth($this->owner))->assertOk();
+        $response->assertJsonPath('meta.schedule.overdue', 1)
+            ->assertJsonPath('meta.schedule.today', 2)
+            ->assertJsonPath('meta.schedule.tomorrow', 1)
+            ->assertJsonPath('meta.schedule.upcoming', 1)
+            ->assertJsonPath('meta.schedule.other', 3)
+            ->assertJsonPath('meta.schedule.due_today', 1)
+            ->assertJsonPath('meta.schedule.due_tomorrow', 1)
+            ->assertJsonPath('meta.schedule.done_today', 1);
     }
 }

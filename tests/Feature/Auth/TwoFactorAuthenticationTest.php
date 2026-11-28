@@ -359,4 +359,42 @@ class TwoFactorAuthenticationTest extends TestCase
         $this->assertGuest('web');
         $this->assertGuest('sanctum');
     }
+
+    public function test_consumed_challenge_cannot_be_reused_to_generate_multiple_tokens(): void
+    {
+        $service = app(TwoFactorAuthenticationService::class);
+        $secret = $service->generateSecret();
+        $user = User::factory()->create([
+            'email' => 'concurrency@example.test',
+            'password' => 'Password123!',
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+        ]);
+
+        $login = $this->postJson('/api/v1/auth/login', [
+            'email' => 'concurrency@example.test',
+            'password' => 'Password123!',
+        ])->assertOk();
+
+        $challengeToken = $login->json('data.challenge_token');
+        $validCode = $service->currentCode($secret);
+
+        // First verification succeeds
+        $first = $this->postJson('/api/v1/auth/two-factor/verify', [
+            'challenge_token' => $challengeToken,
+            'code' => $validCode,
+        ])->assertOk();
+
+        $this->assertNotEmpty($first->json('data.access_token'));
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+
+        // Immediate replay of the exact same challenge token MUST be rejected
+        $second = $this->postJson('/api/v1/auth/two-factor/verify', [
+            'challenge_token' => $challengeToken,
+            'code' => $validCode,
+        ])->assertStatus(422)->assertJsonValidationErrors(['challenge']);
+
+        $second->assertJsonPath('errors.challenge.0', 'The two-factor authentication challenge has expired or is invalid. Please sign in again.');
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+    }
 }

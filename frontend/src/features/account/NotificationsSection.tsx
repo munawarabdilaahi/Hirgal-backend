@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -54,31 +54,25 @@ export function NotificationsSection({
   save: (payload: UpdateProfileRequest) => Promise<void>;
 }) {
   const stored = (profile?.notification_preferences ?? {}) as AccountNotificationPreferences;
-  const [preferences, setPreferences] = useState(defaults);
-  const [baseline, setBaseline] = useState(defaults);
+  const initialPrefs = {
+    email_notifications: stored.email_notifications ?? stored.email ?? defaults.email_notifications,
+    in_app_notifications: stored.in_app_notifications ?? stored.in_app ?? defaults.in_app_notifications,
+    workspace_invitations: stored.workspace_invitations ?? defaults.workspace_invitations,
+    system_announcements: stored.system_announcements ?? defaults.system_announcements,
+    activity_notifications: stored.activity_notifications ?? defaults.activity_notifications,
+  };
+  const [preferences, setPreferences] = useState(initialPrefs);
+  const [baseline, setBaseline] = useState(initialPrefs);
+  const [prevStored, setPrevStored] = useState(profile?.notification_preferences);
+  if (profile?.notification_preferences !== prevStored) {
+    setPrevStored(profile?.notification_preferences);
+    setPreferences(initialPrefs);
+    setBaseline(initialPrefs);
+  }
+
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    const next = {
-      email_notifications: stored.email_notifications ?? stored.email ?? defaults.email_notifications,
-      in_app_notifications: stored.in_app_notifications ?? stored.in_app ?? defaults.in_app_notifications,
-      workspace_invitations: stored.workspace_invitations ?? defaults.workspace_invitations,
-      system_announcements: stored.system_announcements ?? defaults.system_announcements,
-      activity_notifications: stored.activity_notifications ?? defaults.activity_notifications,
-    };
-    setPreferences(next);
-    setBaseline(next);
-  }, [
-    stored.email_notifications,
-    stored.email,
-    stored.in_app_notifications,
-    stored.in_app,
-    stored.workspace_invitations,
-    stored.system_announcements,
-    stored.activity_notifications,
-  ]);
 
   const dirty = rows.some((row) => preferences[row.key] !== baseline[row.key]);
 
