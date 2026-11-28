@@ -10,6 +10,26 @@
     <link rel="icon" type="image/png" sizes="48x48" href="{{ Vite::asset('frontend/src/assets/brand/hirgal-favicon-48.png') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ Vite::asset('frontend/src/assets/brand/hirgal-apple-touch-icon.png') }}">
     <title>Hirgal | Workspace</title>
+    <script>
+        (() => {
+            const root = document.documentElement;
+            try {
+                const preference = localStorage.getItem('hirgal-theme');
+                const dark =
+                    preference === 'dark' ||
+                    (preference !== 'light' &&
+                        window.matchMedia('(prefers-color-scheme: dark)').matches);
+                root.classList.toggle('dark', dark);
+                root.style.colorScheme = dark ? 'dark' : 'light';
+            } catch {
+                const systemDark =
+                    typeof window.matchMedia === 'function' &&
+                    window.matchMedia('(prefers-color-scheme: dark)').matches;
+                root.classList.toggle('dark', systemDark);
+                root.style.colorScheme = systemDark ? 'dark' : 'light';
+            }
+        })();
+    </script>
     @viteReactRefresh
     @vite('frontend/src/inertia.tsx')
     @inertiaHead
