@@ -97,13 +97,117 @@ class WebSessionTest extends TestCase
         $this->assertGuest('web');
 
         $code = app(TwoFactorAuthenticationService::class)->currentCode($secret);
+        $challengeToken = session('login.2fa.challenge_token');
 
-        $this->from(route('two-factor.challenge'))->post(route('two-factor.verify'), [
-            'code' => $code,
-        ])->assertRedirectToRoute('dashboard');
+        $response = $this->from(route('two-factor.challenge'))
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->post(route('two-factor.verify'), [
+                'challenge_token' => $challengeToken,
+                'code' => $code,
+            ]);
 
+        $response->assertRedirectToRoute('dashboard');
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertNull(session('login.2fa'));
+        $this->assertNotNull($user->fresh()->last_login_at);
+    }
+
+    public function test_two_factor_recovery_code_completes_a_browser_session_login(): void
+    {
+        $this->withoutVite();
+        $twoFactor = app(TwoFactorAuthenticationService::class);
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $recoveryCodes = ['ABCD-1234', 'EFGH-5678'];
+
+        $user = User::factory()->create([
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+            'two_factor_recovery_codes' => $twoFactor->hashRecoveryCodes($recoveryCodes),
+        ]);
+
+        $this->from(route('login'))->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirectToRoute('two-factor.challenge');
+
+        $this->assertGuest('web');
+        $challengeToken = session('login.2fa.challenge_token');
+
+        $response = $this->from(route('two-factor.challenge'))
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->post(route('two-factor.verify'), [
+                'challenge_token' => $challengeToken,
+                'recovery_code' => 'ABCD-1234',
+            ]);
+
+        $response->assertRedirectToRoute('dashboard');
+        $this->assertAuthenticatedAs($user, 'web');
+        $this->assertNull(session('login.2fa'));
+        $this->assertCount(1, $user->fresh()->two_factor_recovery_codes);
+    }
+
+    public function test_invalid_two_factor_code_redirects_back_with_validation_errors(): void
+    {
+        $this->withoutVite();
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $user = User::factory()->create([
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+        ]);
+
+        $this->from(route('login'))->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirectToRoute('two-factor.challenge');
+
+        $challengeToken = session('login.2fa.challenge_token');
+
+        $response = $this->from(route('two-factor.challenge'))
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->post(route('two-factor.verify'), [
+                'challenge_token' => $challengeToken,
+                'code' => '000000',
+            ]);
+
+        $response->assertRedirectToRoute('two-factor.challenge')
+            ->assertSessionHasErrors(['code' => 'The authentication code is invalid or has expired.']);
+        $this->assertGuest('web');
+    }
+
+    public function test_invalid_recovery_code_redirects_back_with_validation_errors(): void
+    {
+        $this->withoutVite();
+        $secret = 'JBSWY3DPEHPK3PXP';
+        $user = User::factory()->create([
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+            'two_factor_recovery_codes' => app(TwoFactorAuthenticationService::class)->hashRecoveryCodes(['ABCD-1234']),
+        ]);
+
+        $this->from(route('login'))->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirectToRoute('two-factor.challenge');
+
+        $challengeToken = session('login.2fa.challenge_token');
+
+        $response = $this->from(route('two-factor.challenge'))
+            ->withHeaders(['X-Inertia' => 'true'])
+            ->post(route('two-factor.verify'), [
+                'challenge_token' => $challengeToken,
+                'recovery_code' => 'WRONG-CODE',
+            ]);
+
+        $response->assertRedirectToRoute('two-factor.challenge')
+            ->assertSessionHasErrors(['recovery_code' => 'The authentication code is invalid or has expired.']);
+        $this->assertGuest('web');
+    }
+
+    public function test_missing_challenge_token_redirects_to_login_with_message(): void
+    {
+        $this->post(route('two-factor.verify'), [
+            'code' => '123456',
+        ])->assertRedirectToRoute('login')->assertSessionHas('sessionMessage');
     }
 
     public function test_two_factor_challenge_without_pending_session_redirects_to_login(): void

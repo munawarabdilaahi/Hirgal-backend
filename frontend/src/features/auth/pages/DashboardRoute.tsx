@@ -202,7 +202,7 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
       <nav aria-label="Account shortcuts" className="flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-sm text-muted-foreground">
         <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to="/profile">Manage profile</Link>
         {hasAnyPermission(user, ['users.view_directory', 'users.view']) && <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to="/users">People &amp; access</Link>}
-        <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to={`${frontendUrl}/change-password`}>Password &amp; security</Link>
+        <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to="/profile?tab=security">Password &amp; security</Link>
       </nav>
     </div>
   );

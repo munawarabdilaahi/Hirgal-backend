@@ -61,6 +61,7 @@ class SessionController extends Controller
         }
 
         Auth::guard('web')->login($user, $request->boolean('remember'));
+        $request->session()->regenerate();
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
 
         return redirect()->intended(route('dashboard'));
@@ -128,6 +129,8 @@ class SessionController extends Controller
         session()->forget('login.2fa');
         $remember = (bool) ($challengeSession['remember'] ?? false);
         Auth::guard('web')->login($result['user'], $remember);
+        $request->session()->regenerate();
+        $result['user']->forceFill(['last_login_at' => now()])->saveQuietly();
 
         return redirect()->intended(route('dashboard'));
     }
