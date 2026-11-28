@@ -51,6 +51,12 @@ jobs:
       - name: Verify code style with Pint
         run: vendor/bin/pint --test
 
+      - name: Migrate MySQL Test Database
+        env:
+          APP_ENV: testing
+          APP_KEY: base64:uBhXvh71XGwbL8Xav+AYa2WIPsZ/L5broAXAApEIp9A=
+        run: php artisan migrate --database=mysql_test --force
+
       - name: Run Backend Tests (PHPUnit)
         env:
           APP_ENV: testing
