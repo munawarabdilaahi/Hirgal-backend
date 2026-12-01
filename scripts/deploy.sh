@@ -23,7 +23,11 @@ composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
 
 # 4. Run automated database backup before schema migration
 echo "[4/8] Creating pre-migration database snapshot..."
-php artisan hirgal:db-backup --compress
+if [ "${VERIFY_BACKUP_ON_DEPLOY:-false}" = "true" ]; then
+    php artisan hirgal:db-backup --compress --verify-restore
+else
+    php artisan hirgal:db-backup --compress
+fi
 
 # 5. Run database migrations safely
 echo "[5/8] Running database migrations..."

@@ -91,12 +91,12 @@ Added `App\Http\Middleware\SecurityHeaders` globally to all incoming requests:
 - **Result**: Query latency dropped from 23.8ms to 5.9ms (4.03x speedup).
 
 ### 3. Database Backup & Automated Restore Verification Subsystem
-Implemented `php artisan hirgal:db-backup`:
-- Automatic binary resolution for `mysqldump` and `mysql` across Linux and Windows environments.
-- Safe execution flags: `--single-transaction --quick --routines --triggers --skip-comments`.
-- Native Gzip compression into `.sql.gz` and companion cryptographic `.sha256` verification files.
-- **Automated Isolated Restore Verification**: Optional `--verify-restore` flag creates a temporary isolated database (`hirgal_verify_<token>`), restores the compressed dump, verifies the complete table schema count (34 tables), and drops the test database safely without touching live data.
-- Verified on live MySQL: 34 tables dumped, compressed (27.8 KB), restored, and validated.
+Implemented `App\Services\Database\DatabaseBackupService`, `php artisan hirgal:db-backup`, and `php artisan hirgal:db-verify`:
+- Automatic binary resolution for `mysqldump` and `mysql` across Linux and Windows environments (including Unix socket and SSL CA options when configured).
+- Streaming `mysqldump` execution (`Process::disableOutput()`) with safe flags: `--default-character-set=utf8mb4 --single-transaction --quick --hex-blob --routines --triggers --events --no-tablespaces`.
+- Atomic `.part` writes and streaming gzip compression (`.sql.gz`) that preserves the valid uncompressed `.sql` snapshot on compression failure, plus companion `.sha256` verification files.
+- **Artifact-Based Isolated Restore Verification (`--verify-restore` and `hirgal:db-verify {file}`)**: Validates the saved artifact's `.sha256` sidecar and gzip stream integrity, streams the on-disk file into a temporary isolated database (`hirgal_verify_<token>`) with `--one-database` and SQL DB-switch guards, verifies base tables, views, foreign keys, triggers, routines, and `migrations`/core table presence, and verifies temporary database cleanup.
+- *Correction Note*: An earlier revision of `DatabaseBackupCommand` passed an in-memory SQL buffer rather than reading the saved artifact from disk and did not validate the table-count subprocess exit code; that defect was remediated in Phase 2 (`DatabaseBackupService` + `hirgal:db-verify`).
 
 ---
 

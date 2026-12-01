@@ -9,7 +9,7 @@ Hirgal is a high-performance Project Management & Team Collaboration Platform bu
 |-----------|----------------|---------------------------|
 | **Operating System** | Ubuntu 22.04 LTS / 24.04 LTS | Linux x86_64 |
 | **PHP Runtime** | PHP 8.4.x | PHP 8.4 with OPcache & JIT enabled |
-| **Extensions** | `pdo_mysql`, `mbstring`, `bcmath`, `xml`, `curl`, `intl`, `fileinfo`, `gd`, `zip` | Active |
+| **Extensions** | `pdo_mysql`, `mbstring`, `bcmath`, `xml`, `curl`, `intl`, `fileinfo`, `gd`, `zip`, `zlib` | Active |
 | **Database** | MySQL 8.0.30+ | MySQL 8.0 / 8.4 with InnoDB strict mode |
 | **Node.js** | Node 20+ / 22 LTS | Node 22 LTS & npm 10+ |
 | **Web Server** | Nginx 1.22+ or Caddy | Reverse proxy with HTTP/2 and TLS 1.3 |
@@ -184,6 +184,22 @@ Add the Laravel scheduler to the web user's crontab (`crontab -e -u www-data`):
 * * * * * cd /var/www/hirgal && php artisan schedule:run >> /dev/null 2>&1
 ```
 
+### Database Backup, Isolated Verification & Retention
+- **Daily Scheduled Backup**: `hirgal:db-backup --compress` runs daily at `01:00` via Laravel Scheduler (`routes/console.php`). Failures emit structured error logs to `storage/logs/laravel.log` and trigger a critical scheduler alert log.
+- **Dedicated Verification Connection (Recommended for `--verify-restore` / `hirgal:db-verify`)**:
+  Do **not** grant global `CREATE`/`DROP` database privileges to the runtime `hirgal_user`. Instead, provision a dedicated least-privilege verification account and configure `DB_BACKUP_VERIFY_CONNECTION` in `.env`:
+  ```sql
+  CREATE USER 'hirgal_verify'@'127.0.0.1' IDENTIFIED BY 'STRONG_VERIFY_PASSWORD';
+  GRANT ALL PRIVILEGES ON `hirgal_verify_%`.* TO 'hirgal_verify'@'127.0.0.1';
+  FLUSH PRIVILEGES;
+  ```
+  Verify an existing backup artifact at any time without modifying the file or creating a new dump:
+  ```bash
+  php artisan hirgal:db-verify storage/app/backups/hirgal_production_YYYY-MM-DD_HHMMSS_xxxxxxxx.sql.gz --verify-connection=mysql_verify
+  ```
+- **Deploy Pre-Migration Verification**: `scripts/deploy.sh` runs `hirgal:db-backup --compress` by default. Set `VERIFY_BACKUP_ON_DEPLOY=true` when a dedicated verification connection is configured.
+- **Retention & Off-Host Replication**: Local snapshots in `storage/app/backups/` (`0750` directory, `0640` files) should be synced off-host (e.g., S3/R2 or encrypted backup storage) together with their `.sha256` sidecars, and pruned locally on a retention schedule (e.g., retain 14–30 days on disk).
+
 ---
 
 ## 5. Deployment Procedure & Automation
@@ -248,7 +264,11 @@ If a critical failure occurs during deployment:
    ```
 3. **Restore database snapshot if schema migration failed**:
    ```bash
-   # Restore uncompressed or gunzip snapshot
+   # Verify SHA-256 integrity and gzip stream before restoring
+   (cd storage/app/backups && sha256sum -c hirgal_production_TIMESTAMP.sql.gz.sha256)
+   gzip -t storage/app/backups/hirgal_production_TIMESTAMP.sql.gz
+
+   # Restore verified snapshot
    gunzip < storage/app/backups/hirgal_production_TIMESTAMP.sql.gz | mysql -u hirgal_user -p hirgal_production
    ```
 4. **Rebuild dependencies and caches**:

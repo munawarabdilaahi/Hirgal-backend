@@ -7,6 +7,7 @@ use App\Policies\TaskPolicy;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -39,4 +40,10 @@ Artisan::command('tasks:send-reminders', function (): void {
 
 Schedule::command('tasks:send-reminders')->everyMinute()->onOneServer()->withoutOverlapping(10);
 Schedule::command('sanctum:prune-expired', ['--hours' => 24])->dailyAt('02:00')->onOneServer()->withoutOverlapping(60);
-Schedule::command('hirgal:db-backup', ['--compress' => true])->dailyAt('01:00')->onOneServer()->withoutOverlapping(120);
+Schedule::command('hirgal:db-backup', ['--compress' => true])
+    ->dailyAt('01:00')
+    ->onOneServer()
+    ->withoutOverlapping(120)
+    ->onFailure(function (): void {
+        Log::critical('Scheduled database backup (hirgal:db-backup) failed. Inspect application logs for details.');
+    });

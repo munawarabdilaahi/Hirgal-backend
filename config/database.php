@@ -150,6 +150,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Database Backup & Verification
+    |--------------------------------------------------------------------------
+    |
+    | Optional dedicated connection and defaults for isolated restore
+    | verification. Leave verify_connection null to fall back to the
+    | active backup source connection.
+    |
+    */
+
+    'backup' => [
+        'verify_connection' => env('DB_BACKUP_VERIFY_CONNECTION'),
+        'verify_database_prefix' => env('DB_BACKUP_VERIFY_PREFIX', 'hirgal_verify_'),
+        'timeout' => (int) env('DB_BACKUP_TIMEOUT', 1800),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Redis Databases
     |--------------------------------------------------------------------------
     |
