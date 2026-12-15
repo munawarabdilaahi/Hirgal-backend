@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TwoFactorChallengeForm } from '@/features/auth/pages/TwoFactorChallengeRoute';
+import { ApiError } from '@/services/api/ApiError';
 
 interface TwoFactorChallengeProps {
   challenge_token: string;
@@ -32,20 +33,33 @@ export default function TwoFactorChallenge({
               {
                 onSuccess: () => resolve(),
                 onError: (errors) => {
-                  const errorObj = new Error('Verification failed.');
-                  // Attach errors property so getApiValidationErrors can read it
-                  (errorObj as unknown as { errors: Record<string, string[]> }).errors = Object.fromEntries(
-                    Object.entries(errors).map(([key, val]) => [key, Array.isArray(val) ? val : [val]])
+                  const errorMessages: Record<string, string[]> = Object.fromEntries(
+                    Object.entries(errors).map(([key, val]) => [
+                      key,
+                      Array.isArray(val) ? val.map(String) : [String(val)],
+                    ])
                   );
-                  reject(errorObj);
+                  const primaryMessage =
+                    Object.values(errorMessages)[0]?.[0] || 'The authentication code is invalid or has expired.';
+                  reject(new ApiError(primaryMessage, 422, 'VALIDATION_ERROR', errorMessages));
                 },
-                onCancel: () => reject(new Error('Verification cancelled.')),
+                onCancel: () => reject(new ApiError('Verification cancelled.', 400)),
                 onHttpException: () => {
-                  reject(new Error('Verification request failed.'));
+                  reject(
+                    new ApiError(
+                      'Verification request failed. Please check your connection and try again.',
+                      500
+                    )
+                  );
                   return false;
                 },
                 onNetworkError: (error) => {
-                  reject(error);
+                  reject(
+                    new ApiError(
+                      error.message || 'We could not reach Hirgal. Check your connection and try again.',
+                      null
+                    )
+                  );
                   return false;
                 },
               },

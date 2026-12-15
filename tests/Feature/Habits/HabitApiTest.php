@@ -918,6 +918,36 @@ class HabitApiTest extends TestCase
         $this->getJson('/api/v1/habits')->assertUnauthorized();
     }
 
+    public function test_habit_list_bounds_recent_logs_at_thirty_and_calculates_batch_streaks_correctly(): void
+    {
+        $user = $this->userWithPermissions(['habits.manage']);
+        $habit = Habit::factory()->for($user)->create([
+            'title' => 'Long History Habit',
+            'frequency' => HabitFrequency::Daily,
+            'created_at' => Carbon::parse('2026-09-01 00:00:00', 'UTC'),
+        ]);
+
+        // Create 45 days of completed logs
+        for ($i = 0; $i < 45; $i++) {
+            HabitLog::factory()->for($habit)->create([
+                'user_id' => $user->id,
+                'logged_date' => Carbon::parse('2026-11-08')->subDays($i)->format('Y-m-d'),
+                'status' => HabitLogStatus::Completed,
+            ]);
+        }
+
+        $response = $this->actingAs($user, 'sanctum')->getJson('/api/v1/habits')->assertOk();
+
+        // Must be bounded to at most 30 logs in relation payload
+        $logs = $response->json('data.0.latest_logs');
+        $this->assertCount(30, $logs);
+
+        // But complete streak must be calculated across the entire history (45 days)
+        $this->assertSame(45, $response->json('data.0.current_streak'));
+        $this->assertSame(45, $response->json('data.0.longest_streak'));
+        $this->assertSame(45, $response->json('data.0.stats.total_completed'));
+    }
+
     /**
      * @param  array<int, string>  $permissions
      * @param  array<string, mixed>  $attributes

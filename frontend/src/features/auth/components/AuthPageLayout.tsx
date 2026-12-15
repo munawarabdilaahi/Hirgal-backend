@@ -27,7 +27,7 @@ export function AuthPageLayout({
       reloadDocument={web}
       to="/login"
     >
-      <span className="inline-block rounded-2xl bg-brand-white px-5 py-3.5 shadow-md transition-transform hover:scale-[1.02] sm:px-6 sm:py-4">
+      <span className="inline-block rounded-2xl bg-white px-5 py-3.5 shadow-md transition-transform hover:scale-[1.02] sm:px-6 sm:py-4">
         <BrandLogo
           className="h-14 w-auto max-w-full object-contain sm:h-16 lg:h-18"
           variant="full"
@@ -58,7 +58,7 @@ export function AuthPageLayout({
           {/* Left Branding Panel: Upper-left logo with vertically centered marketing section */}
           <section
             aria-label="Hirgal Brand"
-            className="relative isolate flex flex-col justify-between overflow-hidden bg-brand-navy p-8 text-brand-white sm:p-10 lg:p-12"
+            className="relative isolate flex flex-col justify-between overflow-hidden bg-brand-blue p-8 text-brand-white sm:p-10 lg:p-12"
           >
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
               <span className="absolute -right-20 top-16 size-72 rounded-full border border-brand-white/10" />

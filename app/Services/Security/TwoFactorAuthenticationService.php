@@ -3,6 +3,7 @@
 namespace App\Services\Security;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 
 class TwoFactorAuthenticationService
 {
@@ -42,17 +43,25 @@ class TwoFactorAuthenticationService
     }
 
     /**
+     * Get the active TOTP timestamp, respecting any configured clock offset.
+     */
+    public function currentTimestamp(): int
+    {
+        return now()->getTimestamp() + (int) config('auth.two_factor_time_offset', 0);
+    }
+
+    /**
      * Generate the TOTP code for the current time step.
      */
     public function currentCode(string $secret): string
     {
-        return $this->codeForStep($secret, intdiv(now()->getTimestamp(), self::PERIOD));
+        return $this->codeForStep($secret, intdiv($this->currentTimestamp(), self::PERIOD));
     }
 
     /**
      * Verify a six-digit TOTP code and return the matched time step.
      */
-    public function verifyCode(string $secret, string $code): ?int
+    public function verifyCode(string $secret, string $code, ?int $customWindow = null): ?int
     {
         $code = preg_replace('/\s+/', '', $code) ?? '';
 
@@ -60,9 +69,10 @@ class TwoFactorAuthenticationService
             return null;
         }
 
-        $currentStep = intdiv(now()->getTimestamp(), self::PERIOD);
+        $window = $customWindow ?? (int) config('auth.two_factor_window', self::WINDOW);
+        $currentStep = intdiv($this->currentTimestamp(), self::PERIOD);
 
-        for ($offset = -self::WINDOW; $offset <= self::WINDOW; $offset++) {
+        for ($offset = -$window; $offset <= $window; $offset++) {
             $step = $currentStep + $offset;
             $expected = $this->codeForStep($secret, $step);
 
@@ -132,15 +142,66 @@ class TwoFactorAuthenticationService
      */
     public function confirmCode(User $user, string $secret, string $code): bool
     {
-        $step = $this->verifyCode($secret, $code);
+        $currentTimestamp = $this->currentTimestamp();
+        $currentStep = intdiv($currentTimestamp, self::PERIOD);
+        $window = (int) config('auth.two_factor_window', self::WINDOW);
+        $step = $this->verifyCode($secret, $code, $window);
+        $lastStep = $user->two_factor_last_used_step;
 
-        if ($step === null || ($user->two_factor_last_used_step !== null && $step <= $user->two_factor_last_used_step)) {
-            return false;
+        $verified = false;
+        $reason = null;
+        $diagnosticSkewSeconds = null;
+
+        if ($step === null) {
+            $reason = 'STEP_MISMATCH_OR_INVALID_CODE';
+
+            // Safe diagnostic drift detection: check if code matches within an extended window
+            // purely to log actionable clock skew diagnostics without accepting the code
+            $diagnosticWindow = 720; // Search up to +/- 6 hours for diagnostics
+            $cleanedCode = preg_replace('/\s+/', '', $code) ?? '';
+            if (preg_match('/^\d{6}$/', $cleanedCode)) {
+                for ($offset = -$diagnosticWindow; $offset <= $diagnosticWindow; $offset++) {
+                    $checkStep = $currentStep + $offset;
+                    if (hash_equals($this->codeForStep($secret, $checkStep), $cleanedCode)) {
+                        $diagnosticSkewSeconds = $offset * self::PERIOD;
+                        break;
+                    }
+                }
+            }
+        } elseif ($lastStep !== null && $step <= $lastStep) {
+            $reason = 'REPLAY_DETECTED_STEP_ALREADY_USED';
+        } else {
+            $verified = true;
+            $reason = 'VERIFIED_SUCCESS';
+            $user->forceFill(['two_factor_last_used_step' => $step])->save();
         }
 
-        $user->forceFill(['two_factor_last_used_step' => $step])->save();
+        $logData = [
+            'user_id' => $user->id,
+            'has_secret' => $secret !== '',
+            'secret_length' => strlen($secret),
+            'server_utc_timestamp' => $currentTimestamp,
+            'calculated_current_step' => $currentStep,
+            'previously_consumed_step' => $lastStep,
+            'verification_window' => $window,
+            'matched_step' => $step,
+            'verification_result' => $verified,
+            'rejection_reason' => $reason,
+        ];
 
-        return true;
+        if ($diagnosticSkewSeconds !== null) {
+            $logData['detected_clock_skew_seconds'] = $diagnosticSkewSeconds;
+            $logData['detected_clock_skew_steps'] = intdiv($diagnosticSkewSeconds, self::PERIOD);
+            $logData['skew_warning'] = 'Client authenticator appears to be on a different time by approx '.round($diagnosticSkewSeconds / 60, 1).' minutes.';
+        }
+
+        if ($verified) {
+            Log::info('Two-factor TOTP verified successfully', $logData);
+        } else {
+            Log::warning('Two-factor TOTP verification rejected', $logData);
+        }
+
+        return $verified;
     }
 
     private function codeForStep(string $secret, int $step): string

@@ -22,6 +22,9 @@ return [
 
     'allow_registration' => (bool) env('AUTH_ALLOW_REGISTRATION', false),
 
+    'two_factor_window' => (int) env('AUTH_2FA_WINDOW', 1),
+    'two_factor_time_offset' => (int) env('AUTH_2FA_TIME_OFFSET', 0),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Guards

@@ -14,7 +14,8 @@ import { getSafeErrorMessage } from '@/features/auth/auth-validation';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasAnyPermission, hasPermission } from '@/features/auth/permissions';
 import { useProjects } from '@/features/projects/project-queries';
-import { statuses, type Task } from '@/features/tasks/TasksRoute';
+import { statuses } from '@/features/tasks/task-constants';
+import type { Task } from '@/features/tasks/TasksRoute';
 import type { Appointment } from '@/features/appointments/AppointmentsRoute';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiPaginatedResponse, ApiUser } from '@/services/api/contracts';
@@ -31,7 +32,7 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
   const canViewAppointments = hasPermission(user, 'appointments.view');
   const canAddBooking = canViewAppointments && hasPermission(user, 'appointments.create');
 
-  const now = new Date();
+  const [now] = useState(() => new Date());
   const timeZone = user.timezone || undefined;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now);
   const projects = useProjects({ status: 'active', per_page: 1 }, canViewProjects);
@@ -201,7 +202,7 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
       <nav aria-label="Account shortcuts" className="flex flex-wrap gap-x-5 gap-y-2 border-t pt-4 text-sm text-muted-foreground">
         <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to="/profile">Manage profile</Link>
         {hasAnyPermission(user, ['users.view_directory', 'users.view']) && <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to="/users">People &amp; access</Link>}
-        <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to={`${frontendUrl}/change-password`}>Password &amp; security</Link>
+        <Link className="hover:underline" reloadDocument={Boolean(frontendUrl)} to="/profile?tab=security">Password &amp; security</Link>
       </nav>
     </div>
   );

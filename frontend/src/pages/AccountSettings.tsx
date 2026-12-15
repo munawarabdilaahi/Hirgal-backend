@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { router } from '@inertiajs/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AppShell } from '@/components/layout/app-shell';
@@ -11,10 +11,12 @@ enableWebSession();
 
 export default function AccountSettingsPage({ user, frontendUrl }: { user: ApiUser; frontendUrl: string }) {
   const [current, setCurrent] = useState(user);
+  const [prevUser, setPrevUser] = useState(user);
 
-  useEffect(() => {
+  if (user !== prevUser) {
+    setPrevUser(user);
     setCurrent(user);
-  }, [user]);
+  }
 
   async function save(payload: UpdateProfileRequest): Promise<void> {
     const updated = await authApi.updateProfile(payload);

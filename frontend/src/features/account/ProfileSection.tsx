@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { AtSign, BriefcaseBusiness, CheckCircle2, Mail, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert } from '@/components/ui/alert';
@@ -12,7 +12,8 @@ import { getApiValidationErrors, getSafeErrorMessage } from '@/features/auth/aut
 import { accountApi } from '@/services/api/accountApi';
 import type { ApiUser, ApiUserProfile, UpdateProfileRequest } from '@/services/api/contracts';
 import { ProfileAvatarEditor } from './ProfileAvatarEditor';
-import { formatDateTime, SettingsCard } from './shared';
+import { SettingsCard } from './shared';
+import { formatDateTime } from './formatDateTime';
 
 function completion(user: ApiUser, profile: ApiUserProfile | null): { score: number; items: string[]; missing: string[] } {
   const checks: [string, boolean][] = [
@@ -43,10 +44,40 @@ export function ProfileSection({
   timeFormat: string;
 }) {
   const [name, setName] = useState(user.name);
+  const [prevUserName, setPrevUserName] = useState(user.name);
+  if (user.name !== prevUserName) {
+    setPrevUserName(user.name);
+    setName(user.name);
+  }
+
   const [phone, setPhone] = useState(profile?.phone ?? '');
   const [jobTitle, setJobTitle] = useState(profile?.job_title ?? '');
   const [department, setDepartment] = useState(profile?.department ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
+  const [prevProfileDetails, setPrevProfileDetails] = useState({
+    phone: profile?.phone,
+    jobTitle: profile?.job_title,
+    department: profile?.department,
+    bio: profile?.bio,
+  });
+  if (
+    profile?.phone !== prevProfileDetails.phone ||
+    profile?.job_title !== prevProfileDetails.jobTitle ||
+    profile?.department !== prevProfileDetails.department ||
+    profile?.bio !== prevProfileDetails.bio
+  ) {
+    setPrevProfileDetails({
+      phone: profile?.phone,
+      jobTitle: profile?.job_title,
+      department: profile?.department,
+      bio: profile?.bio,
+    });
+    setPhone(profile?.phone ?? '');
+    setJobTitle(profile?.job_title ?? '');
+    setDepartment(profile?.department ?? '');
+    setBio(profile?.bio ?? '');
+  }
+
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
@@ -54,17 +85,6 @@ export function ProfileSection({
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-
-  useEffect(() => {
-    setName(user.name);
-  }, [user.name]);
-
-  useEffect(() => {
-    setPhone(profile?.phone ?? '');
-    setJobTitle(profile?.job_title ?? '');
-    setDepartment(profile?.department ?? '');
-    setBio(profile?.bio ?? '');
-  }, [profile?.phone, profile?.job_title, profile?.department, profile?.bio]);
 
   const progress = completion(user, profile);
 

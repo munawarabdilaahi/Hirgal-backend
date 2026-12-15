@@ -32,17 +32,7 @@ import { TaskBoard } from './TaskBoard';
 import { NewTaskDialog } from './NewTaskDialog';
 import { TaskAssignmentsDialog } from './TaskAssignmentsDialog';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
-
-export const statuses = {
-  backlog: 'Backlog',
-  todo: 'To do',
-  in_progress: 'In progress',
-  in_review: 'In review',
-  done: 'Done',
-  cancelled: 'Cancelled',
-};
-
-type TaskStatus = keyof typeof statuses;
+import { statuses, type TaskStatus } from './task-constants';
 
 const taskRowColumns = 'grid-cols-[minmax(0,1fr)_auto] @min-[48rem]:grid-cols-[minmax(12rem,1fr)_minmax(9rem,0.65fr)_7rem_5.5rem_7rem_1rem]';
 

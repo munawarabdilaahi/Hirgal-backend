@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -86,20 +86,24 @@ export function PreferencesSection({
 }) {
   const { preference: theme, setPreference: setTheme } = useTheme();
   const [timezone, setTimezone] = useState(user.timezone ?? 'UTC');
+  const [prevTimezone, setPrevTimezone] = useState(user.timezone);
+  if (user.timezone !== prevTimezone) {
+    setPrevTimezone(user.timezone);
+    setTimezone(user.timezone ?? 'UTC');
+  }
+
   const [locale] = useState('en');
   const [dateFormat, setDateFormat] = useState<'Y-m-d' | 'd/m/Y' | 'm/d/Y'>(profile?.date_format === 'd/m/Y' || profile?.date_format === 'm/d/Y' ? profile.date_format : 'Y-m-d');
   const [timeFormat, setTimeFormat] = useState<'12h' | '24h'>(profile?.time_format === '12h' ? '12h' : '24h');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
-
-  useEffect(() => {
-    setTimezone(user.timezone ?? 'UTC');
-  }, [user.timezone]);
-
-  useEffect(() => {
+  const [prevProfileFormats, setPrevProfileFormats] = useState({ date: profile?.date_format, time: profile?.time_format });
+  if (profile?.date_format !== prevProfileFormats.date || profile?.time_format !== prevProfileFormats.time) {
+    setPrevProfileFormats({ date: profile?.date_format, time: profile?.time_format });
     setDateFormat(profile?.date_format === 'd/m/Y' || profile?.date_format === 'm/d/Y' ? profile.date_format : 'Y-m-d');
     setTimeFormat(profile?.time_format === '12h' ? '12h' : '24h');
-  }, [profile?.date_format, profile?.time_format]);
+  }
+
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
 
   const dirty = timezone !== (user.timezone ?? 'UTC')
     || dateFormat !== (profile?.date_format ?? 'Y-m-d')

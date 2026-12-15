@@ -77,20 +77,44 @@ class TaskService
     {
         $query = $this->taskQuery($actor, $filters);
         $today = CarbonImmutable::today($actor->timezone);
-        $groups = [];
-        foreach (['overdue', 'today', 'tomorrow', 'upcoming', 'other'] as $group) {
-            $groups[$group] = $this->scheduledTasks(clone $query, $group, $today);
-        }
+        $todayStr = $today->toDateString();
+        $tomorrowStr = $today->addDay()->toDateString();
+        $upcomingStr = $today->addDays(2)->toDateString();
+        $futureStr = $today->addDays(3)->toDateString();
+
+        $done = TaskStatus::Done->value;
+        $cancelled = TaskStatus::Cancelled->value;
+
+        /** @var object|null $summary */
+        $summary = (clone $query)->selectRaw('
+            COUNT(CASE WHEN due_date < ? AND status NOT IN (?, ?) THEN 1 END) as overdue,
+            COUNT(CASE WHEN DATE(due_date) = ? THEN 1 END) as today,
+            COUNT(CASE WHEN DATE(due_date) = ? THEN 1 END) as tomorrow,
+            COUNT(CASE WHEN DATE(due_date) = ? THEN 1 END) as upcoming,
+            COUNT(CASE WHEN due_date IS NULL OR due_date >= ? OR (due_date < ? AND status IN (?, ?)) THEN 1 END) as other,
+            COUNT(CASE WHEN DATE(due_date) = ? AND status NOT IN (?, ?) THEN 1 END) as due_today,
+            COUNT(CASE WHEN DATE(due_date) = ? AND status NOT IN (?, ?) THEN 1 END) as due_tomorrow,
+            COUNT(CASE WHEN DATE(due_date) = ? AND status = ? THEN 1 END) as done_today
+        ', [
+            $todayStr, $done, $cancelled,
+            $todayStr,
+            $tomorrowStr,
+            $upcomingStr,
+            $futureStr, $todayStr, $done, $cancelled,
+            $todayStr, $done, $cancelled,
+            $tomorrowStr, $done, $cancelled,
+            $todayStr, $done,
+        ])->first();
 
         return [
-            'overdue' => $groups['overdue']->count(),
-            'today' => (clone $groups['today'])->count(),
-            'tomorrow' => (clone $groups['tomorrow'])->count(),
-            'upcoming' => $groups['upcoming']->count(),
-            'other' => $groups['other']->count(),
-            'due_today' => $this->openTasks(clone $groups['today'])->count(),
-            'due_tomorrow' => $this->openTasks($groups['tomorrow'])->count(),
-            'done_today' => $groups['today']->where('status', TaskStatus::Done)->count(),
+            'overdue' => (int) ($summary?->overdue ?? 0),
+            'today' => (int) ($summary?->today ?? 0),
+            'tomorrow' => (int) ($summary?->tomorrow ?? 0),
+            'upcoming' => (int) ($summary?->upcoming ?? 0),
+            'other' => (int) ($summary?->other ?? 0),
+            'due_today' => (int) ($summary?->due_today ?? 0),
+            'due_tomorrow' => (int) ($summary?->due_tomorrow ?? 0),
+            'done_today' => (int) ($summary?->done_today ?? 0),
         ];
     }
 

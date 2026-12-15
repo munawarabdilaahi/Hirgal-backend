@@ -115,18 +115,7 @@ class NotificationService
 
         $notification = new TaskNotification($task, $event, $actor, $metadata);
 
-        $dispatch = function () use ($validRecipients, $notification): void {
-            Notification::send($validRecipients, $notification);
-            foreach ($validRecipients as $recipient) {
-                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
-            }
-        };
-
-        if (DB::transactionLevel() > 0) {
-            DB::afterCommit($dispatch);
-        } else {
-            $dispatch();
-        }
+        $this->dispatchNotification($validRecipients, $notification);
     }
 
     /**
@@ -150,18 +139,7 @@ class NotificationService
 
         $notification = new ProjectNotification($project, $event, $actor, $metadata);
 
-        $dispatch = function () use ($validRecipients, $notification): void {
-            Notification::send($validRecipients, $notification);
-            foreach ($validRecipients as $recipient) {
-                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
-            }
-        };
-
-        if (DB::transactionLevel() > 0) {
-            DB::afterCommit($dispatch);
-        } else {
-            $dispatch();
-        }
+        $this->dispatchNotification($validRecipients, $notification);
     }
 
     /**
@@ -182,18 +160,7 @@ class NotificationService
 
         $notification = new AppointmentNotification($appointment, $event);
 
-        $dispatch = function () use ($validRecipients, $notification): void {
-            Notification::send($validRecipients, $notification);
-            foreach ($validRecipients as $recipient) {
-                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
-            }
-        };
-
-        if (DB::transactionLevel() > 0) {
-            DB::afterCommit($dispatch);
-        } else {
-            $dispatch();
-        }
+        $this->dispatchNotification($validRecipients, $notification);
     }
 
     /**
@@ -207,9 +174,21 @@ class NotificationService
 
         $notification = new WelcomeNotification;
 
-        $dispatch = function () use ($user, $notification): void {
-            $user->notify($notification);
-            event(new RealtimeNotificationBroadcast($user, $notification->toArray($user)));
+        $this->dispatchNotification(collect([$user]), $notification);
+    }
+
+    /**
+     * Dispatch notification to recipients and broadcast realtime events after transaction commit.
+     *
+     * @param  Collection<int, User>  $recipients
+     */
+    private function dispatchNotification(Collection $recipients, mixed $notification): void
+    {
+        $dispatch = function () use ($recipients, $notification): void {
+            Notification::send($recipients, $notification);
+            foreach ($recipients as $recipient) {
+                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
+            }
         };
 
         if (DB::transactionLevel() > 0) {

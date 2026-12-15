@@ -7,6 +7,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Security\TwoFactorAuthenticationService;
+use App\Services\Security\TwoFactorChallengeService;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -104,6 +105,35 @@ class SecurityConcurrencyTest extends TestCase
         sort($statuses);
         $this->assertSame([200, 422], $statuses);
         $this->assertSame(intdiv($time->timestamp, 30), $user->fresh()->two_factor_last_used_step);
+        $this->assertSame(1, $user->tokens()->count());
+    }
+
+    public function test_simultaneous_two_factor_challenge_verifications_issue_only_one_token(): void
+    {
+        $twoFactor = app(TwoFactorAuthenticationService::class);
+        $secret = $twoFactor->generateSecret();
+        $user = User::factory()->create([
+            'password' => Hash::make('Password123!'),
+            'two_factor_secret' => $secret,
+            'two_factor_confirmed_at' => now(),
+        ]);
+        $challengeService = app(TwoFactorChallengeService::class);
+        $challenge = $challengeService->createChallenge($user);
+        $token = $challenge['challenge_token'];
+        $time = now()->startOfMinute();
+        $this->travelTo($time);
+        $code = $twoFactor->currentCode($secret);
+        $payload = ['challenge_token' => $token, 'code' => $code];
+
+        DB::beginTransaction();
+        User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+        $statuses = $this->runBlockedRequests([
+            $this->request('POST', '/api/v1/auth/two-factor/verify', $payload),
+            $this->request('POST', '/api/v1/auth/two-factor/verify', $payload),
+        ], $time->toIso8601String());
+
+        sort($statuses);
+        $this->assertSame([200, 422], $statuses);
         $this->assertSame(1, $user->tokens()->count());
     }
 

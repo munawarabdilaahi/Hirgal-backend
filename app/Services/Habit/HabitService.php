@@ -50,17 +50,26 @@ class HabitService
         $paginator = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->paginate((int) ($filters['per_page'] ?? 15));
 
         $habitIds = collect($paginator->items())->pluck('id');
-        $recentLogs = HabitLog::query()
-            ->whereIn('habit_id', $habitIds)
-            ->orderByDesc('logged_date')
-            ->get()
-            ->groupBy('habit_id');
+        if ($habitIds->isNotEmpty()) {
+            $subquery = HabitLog::query()
+                ->select('habit_logs.*')
+                ->selectRaw('ROW_NUMBER() OVER (PARTITION BY habit_id ORDER BY logged_date DESC, id DESC) as row_num')
+                ->whereIn('habit_id', $habitIds);
 
-        foreach ($paginator->items() as $habit) {
-            $habit->setRelation(
-                'logs',
-                $recentLogs->get($habit->id, collect())->take(30)->values()
-            );
+            $recentLogs = HabitLog::query()
+                ->fromSub($subquery, 'ranked_habit_logs')
+                ->where('row_num', '<=', 30)
+                ->orderByDesc('logged_date')
+                ->orderByDesc('id')
+                ->get()
+                ->groupBy('habit_id');
+
+            foreach ($paginator->items() as $habit) {
+                $habit->setRelation(
+                    'logs',
+                    $recentLogs->get($habit->id, collect())->values()
+                );
+            }
         }
 
         return $paginator;
@@ -183,10 +192,15 @@ class HabitService
             ->get()
             ->keyBy('habit_id');
 
+        $statsMap = $this->streakService->calculateBatchStats($habits, $targetDate, $tz);
+
         $items = [];
         foreach ($habits as $habit) {
             $log = $logs->get($habit->id);
-            $stats = $this->streakService->calculateStats($habit, $targetDate, $tz);
+            $stats = $statsMap[$habit->id] ?? [
+                'current_streak' => 0,
+                'longest_streak' => 0,
+            ];
 
             $items[] = [
                 'habit' => $habit,

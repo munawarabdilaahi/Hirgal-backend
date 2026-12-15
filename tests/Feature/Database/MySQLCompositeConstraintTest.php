@@ -4,7 +4,9 @@ namespace Tests\Feature\Database;
 
 use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -18,6 +20,14 @@ class MySQLCompositeConstraintTest extends TestCase
             DB::connection('mysql_test')->getPdo();
         } catch (\Throwable $exception) {
             $this->markTestSkipped('MySQL test database unavailable: '.$exception->getMessage());
+        }
+
+        if (! Schema::connection('mysql_test')->hasTable('users')) {
+            Artisan::call('migrate', [
+                '--database' => 'mysql_test',
+                '--force' => true,
+                '--no-interaction' => true,
+            ]);
         }
     }
 

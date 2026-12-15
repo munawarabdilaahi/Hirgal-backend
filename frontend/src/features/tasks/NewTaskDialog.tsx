@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Badge } from '@/components/ui/badge';
@@ -101,14 +101,12 @@ function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, prio
   const projectsData = projects.data?.data;
   const projectOptions = projectsData ?? [];
 
-  useEffect(() => {
-    if (project && (!project.name || project.name === '') && projectsData && projectsData.length > 0) {
-      const match = projectsData.find((item) => item.uuid === project.uuid);
-      if (match) {
-        setProject({ uuid: match.uuid, name: match.name });
-      }
+  if (project && (!project.name || project.name === '') && projectsData && projectsData.length > 0) {
+    const match = projectsData.find((item) => item.uuid === project.uuid);
+    if (match) {
+      setProject({ uuid: match.uuid, name: match.name });
     }
-  }, [project, projectsData]);
+  }
 
   const roster = useQuery({
     queryKey: ['tasks', 'assignees', actorId, project?.uuid],

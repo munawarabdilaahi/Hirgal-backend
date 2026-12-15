@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { accountApi } from '@/services/api/accountApi';
 import type { AccountSession } from '@/services/api/contracts';
-import { formatDateTime, LoadingRows, PasswordAction, QueryError, SettingsCard } from './shared';
+import { LoadingRows, PasswordAction, QueryError, SettingsCard } from './shared';
+import { formatDateTime } from './formatDateTime';
 
 export function SessionsSection({ timeFormat }: { timeFormat: string }) {
   const queryClient = useQueryClient();

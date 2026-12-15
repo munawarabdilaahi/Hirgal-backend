@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth/auth-hooks';
@@ -11,10 +11,12 @@ export function AccountSettingsRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState<ApiUser | null>(user);
+  const [prevUser, setPrevUser] = useState<ApiUser | null>(user);
 
-  useEffect(() => {
+  if (user !== prevUser) {
+    setPrevUser(user);
     setCurrent(user);
-  }, [user]);
+  }
 
   if (!current) {
     return null;

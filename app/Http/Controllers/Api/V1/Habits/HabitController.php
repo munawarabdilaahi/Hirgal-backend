@@ -37,9 +37,17 @@ class HabitController extends Controller
         $userTz = $request->user()->timezone ?: 'UTC';
         $start = $request->validated('week_start');
         $week = $start ? $this->habitService->week($request->user(), $paginator->items(), $start) : [];
+        $statsMap = $this->streakService->calculateBatchStats($paginator->items(), null, $userTz);
 
-        $items = collect($paginator->items())->map(function (Habit $habit) use ($userTz, $week): HabitResource {
-            $stats = $this->streakService->calculateStats($habit, null, $userTz);
+        $items = collect($paginator->items())->map(function (Habit $habit) use ($statsMap, $week): HabitResource {
+            $stats = $statsMap[$habit->id] ?? [
+                'current_streak' => 0,
+                'longest_streak' => 0,
+                'total_completed' => 0,
+                'total_skipped' => 0,
+                'total_failed' => 0,
+                'completion_rate' => 0.0,
+            ];
 
             return (new HabitResource($habit))->withStats($stats)->withWeek($week[$habit->id] ?? null);
         });
