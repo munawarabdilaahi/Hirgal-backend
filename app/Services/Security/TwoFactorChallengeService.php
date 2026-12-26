@@ -85,7 +85,7 @@ class TwoFactorChallengeService
     /**
      * Verify the code against the challenge and complete authentication.
      *
-     * @return array{user: User, token: string}
+     * @return array{user: User, token: ($issueAccessToken is true ? string : null)}
      *
      * @throws ValidationException
      */
@@ -93,7 +93,8 @@ class TwoFactorChallengeService
         string $challengeToken,
         string $code,
         bool $isRecovery = false,
-        ?string $deviceName = null
+        ?string $deviceName = null,
+        bool $issueAccessToken = true
     ): array {
         $payload = $this->getChallenge($challengeToken);
 
@@ -115,7 +116,7 @@ class TwoFactorChallengeService
             ]);
         }
 
-        return DB::transaction(function () use ($payload, $challengeToken, $code, $isRecovery, $deviceName, $attemptsKey, &$attempts): array {
+        return DB::transaction(function () use ($payload, $challengeToken, $code, $isRecovery, $deviceName, $issueAccessToken, $attemptsKey, &$attempts): array {
             $nonce = $payload['nonce'];
             $locked = User::query()->lockForUpdate()->find($payload['user_id']);
 
@@ -168,7 +169,7 @@ class TwoFactorChallengeService
             $this->invalidateChallenge($challengeToken);
 
             $device = $deviceName ?: ($payload['device_name'] ?: 'auth-token');
-            $token = $locked->createToken($device)->plainTextToken;
+            $token = $issueAccessToken ? $locked->createToken($device)->plainTextToken : null;
 
             $locked->forceFill([
                 'last_login_at' => now(),

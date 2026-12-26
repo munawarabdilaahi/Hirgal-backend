@@ -14,7 +14,6 @@ use App\Notifications\TaskNotification;
 use App\Notifications\WelcomeNotification;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Notifications\DatabaseNotification;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -107,26 +106,7 @@ class NotificationService
         iterable $recipients = [],
         array $metadata = []
     ): void {
-        $validRecipients = $this->filterRecipients($recipients, $actor);
-
-        if ($validRecipients->isEmpty()) {
-            return;
-        }
-
-        $notification = new TaskNotification($task, $event, $actor, $metadata);
-
-        $dispatch = function () use ($validRecipients, $notification): void {
-            Notification::send($validRecipients, $notification);
-            foreach ($validRecipients as $recipient) {
-                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
-            }
-        };
-
-        if (DB::transactionLevel() > 0) {
-            DB::afterCommit($dispatch);
-        } else {
-            $dispatch();
-        }
+        $this->dispatch(new TaskNotification($task, $event, $actor, $metadata), $recipients, $actor);
     }
 
     /**
@@ -142,26 +122,7 @@ class NotificationService
         iterable $recipients = [],
         array $metadata = []
     ): void {
-        $validRecipients = $this->filterRecipients($recipients, $actor);
-
-        if ($validRecipients->isEmpty()) {
-            return;
-        }
-
-        $notification = new ProjectNotification($project, $event, $actor, $metadata);
-
-        $dispatch = function () use ($validRecipients, $notification): void {
-            Notification::send($validRecipients, $notification);
-            foreach ($validRecipients as $recipient) {
-                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
-            }
-        };
-
-        if (DB::transactionLevel() > 0) {
-            DB::afterCommit($dispatch);
-        } else {
-            $dispatch();
-        }
+        $this->dispatch(new ProjectNotification($project, $event, $actor, $metadata), $recipients, $actor);
     }
 
     /**
@@ -174,18 +135,47 @@ class NotificationService
         string $event,
         iterable $recipients = []
     ): void {
-        $validRecipients = $this->filterRecipients($recipients, null);
+        $this->dispatch(new AppointmentNotification($appointment, $event), $recipients);
+    }
+
+    /**
+     * Safely dispatch a WelcomeNotification to a newly onboarded user after commit.
+     */
+    public function notifyWelcome(User $user): void
+    {
+        $this->dispatch(new WelcomeNotification, [$user]);
+    }
+
+    /**
+     * @param  iterable<User>  $recipients
+     */
+    private function dispatch(
+        TaskNotification|ProjectNotification|AppointmentNotification|WelcomeNotification $notification,
+        iterable $recipients,
+        ?User $actor = null
+    ): void {
+        $validRecipients = collect($recipients)
+            ->unique('id')
+            ->filter(fn (User $recipient): bool => $recipient->id !== $actor?->id
+                && $recipient->account_status === AccountStatus::Active);
 
         if ($validRecipients->isEmpty()) {
             return;
         }
 
-        $notification = new AppointmentNotification($appointment, $event);
-
         $dispatch = function () use ($validRecipients, $notification): void {
-            Notification::send($validRecipients, $notification);
             foreach ($validRecipients as $recipient) {
-                event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
+                $channels = $notification->via($recipient);
+
+                if ($channels === []) {
+                    continue;
+                }
+
+                Notification::send($recipient, $notification);
+
+                if (in_array('database', $channels, true)) {
+                    event(new RealtimeNotificationBroadcast($recipient, $notification->toArray($recipient)));
+                }
             }
         };
 
@@ -194,54 +184,5 @@ class NotificationService
         } else {
             $dispatch();
         }
-    }
-
-    /**
-     * Safely dispatch a WelcomeNotification to a newly onboarded user after commit.
-     */
-    public function notifyWelcome(User $user): void
-    {
-        if ($user->account_status !== AccountStatus::Active) {
-            return;
-        }
-
-        $notification = new WelcomeNotification;
-
-        $dispatch = function () use ($user, $notification): void {
-            $user->notify($notification);
-            event(new RealtimeNotificationBroadcast($user, $notification->toArray($user)));
-        };
-
-        if (DB::transactionLevel() > 0) {
-            DB::afterCommit($dispatch);
-        } else {
-            $dispatch();
-        }
-    }
-
-    /**
-     * Filter recipients to active, non-actor, unique users who have not disabled in-app notifications.
-     *
-     * @param  iterable<User>  $recipients
-     * @return Collection<int, User>
-     */
-    private function filterRecipients(iterable $recipients, ?User $actor): Collection
-    {
-        return collect($recipients)
-            ->unique('id')
-            ->filter(function (User $recipient) use ($actor): bool {
-                if ($actor !== null && $recipient->id === $actor->id) {
-                    return false;
-                }
-
-                if ($recipient->account_status !== AccountStatus::Active) {
-                    return false;
-                }
-
-                $preferences = $recipient->profile?->notification_preferences ?? [];
-
-                return (bool) ($preferences['in_app_notifications'] ?? $preferences['in_app'] ?? true);
-            })
-            ->values();
     }
 }

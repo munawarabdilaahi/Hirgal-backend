@@ -24,7 +24,6 @@ Artisan::command('tasks:send-reminders', function (): void {
 
                 $creator = $task->creator;
                 if ($creator?->account_status === AccountStatus::Active
-                    && ($creator->profile?->notification_preferences['in_app'] ?? true)
                     && TaskPolicy::isWithinScope($creator, $task)
                     && ($task->project_id === null || $creator->can('view', $task))) {
                     $creator->notify(new TaskReminder($task));

@@ -6,6 +6,7 @@ use App\Actions\Auth\RegisterUserAction;
 use App\Enums\AccountStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Events\RealtimeNotificationBroadcast;
 use App\Models\Appointment;
 use App\Models\Project;
 use App\Models\Task;
@@ -21,6 +22,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -134,6 +136,25 @@ class EmailDeliveryTest extends TestCase
 
         $this->assertNotContains('mail', $channels);
         $this->assertContains('database', $channels);
+    }
+
+    public function test_task_assignment_sends_email_without_creating_an_in_app_notification(): void
+    {
+        Notification::fake();
+        Event::fake([RealtimeNotificationBroadcast::class]);
+        $this->user->profile->update([
+            'notification_preferences' => [
+                'email_notifications' => true,
+                'in_app_notifications' => false,
+            ],
+        ]);
+        $task = Task::factory()->create(['creator_id' => $this->user->id]);
+
+        app(NotificationService::class)->notifyTask($task, 'task_assigned', recipients: [$this->user]);
+
+        Notification::assertSentTo($this->user, TaskNotification::class,
+            fn (TaskNotification $notification, array $channels): bool => $channels === ['mail']);
+        Event::assertNotDispatched(RealtimeNotificationBroadcast::class);
     }
 
     public function test_appointment_notification_implements_should_queue_and_generates_mail(): void
