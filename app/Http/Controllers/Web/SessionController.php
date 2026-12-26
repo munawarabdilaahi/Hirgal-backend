@@ -109,7 +109,8 @@ class SessionController extends Controller
             $result = $challengeService->verifyChallenge(
                 challengeToken: $challengeToken,
                 code: trim($code),
-                isRecovery: (bool) $request->input('recovery_code')
+                isRecovery: (bool) $request->input('recovery_code'),
+                issueAccessToken: false
             );
         } catch (ValidationException $exception) {
             $errors = $exception->errors();

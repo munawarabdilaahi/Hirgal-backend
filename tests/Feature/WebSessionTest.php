@@ -34,6 +34,7 @@ class WebSessionTest extends TestCase
 
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->get('/')->assertRedirectToRoute('dashboard');
         $sessionCookie = $login->getCookie(config('session.cookie'));
 
         Auth::forgetGuards();
@@ -104,6 +105,7 @@ class WebSessionTest extends TestCase
 
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertNull(session('login.2fa'));
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_two_factor_challenge_without_pending_session_redirects_to_login(): void

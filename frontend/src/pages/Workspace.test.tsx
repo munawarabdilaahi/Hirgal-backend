@@ -119,11 +119,27 @@ describe('session workspace task actions', () => {
       priority: 'medium', project: { uuid: 'project', name: 'Platform' }, assignees: [],
       capabilities: { update: true, delete: false, assign: false, create_subtask: false },
     };
-    vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
-      data: path === '/tasks/release'
-        ? { data: task }
-        : { data: [task], meta: { current_page: 1, last_page: 1 } },
-    }));
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path, options) => {
+      if (path === '/tasks/release') {
+        return { data: { data: task } };
+      }
+
+      const params = options?.params as { schedule?: string; with_schedule?: number } | undefined;
+      const isToday = params?.schedule === 'today';
+      return {
+        data: {
+          data: isToday ? [task] : [],
+          meta: {
+            current_page: 1,
+            last_page: 1,
+            total: isToday ? 1 : 0,
+            ...(params?.with_schedule && {
+              schedule: { overdue: 0, today: 1, tomorrow: 0, upcoming: 0, other: 0, due_today: 1, due_tomorrow: 0, done_today: 0 },
+            }),
+          },
+        },
+      };
+    });
     render(<AppProviders><Workspace user={user} frontendUrl="https://legacy.example" /></AppProviders>);
     const trigger = await screen.findByRole('button', { name: 'Review release' });
     fireEvent.click(trigger);
@@ -136,7 +152,7 @@ describe('session workspace task actions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('dialog', { name: 'Review release' })).toBeInTheDocument();
 
-    fireEvent.keyDown(detailsDialog, { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Review release' }), { key: 'Escape' });
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(window.location.search).toBe('');

@@ -39,7 +39,7 @@ class TaskNotification extends Notification implements ShouldQueue
             $channels[] = 'broadcast';
         }
 
-        $wantsEmail = $preferences['email_notifications'] ?? false;
+        $wantsEmail = $preferences['email_notifications'] ?? $preferences['email'] ?? false;
         if ($wantsEmail && in_array($this->event, ['task_assigned', 'task_reassigned'], true)) {
             $channels[] = 'mail';
         }

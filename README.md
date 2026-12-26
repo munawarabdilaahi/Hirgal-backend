@@ -1,14 +1,12 @@
 # Hirgal
 
-Hirgal is an API-first project management and team collaboration backend built with Laravel. Its versioned REST API is served under `/api/v1`.
+Hirgal is a project management and team collaboration application built with Laravel, Inertia, and React. Its versioned REST API is served under `/api/v1`.
 
 The canonical Laravel application root is this repository directory. Application code, configuration, dependencies, documentation, and tests are kept together here; do not create or maintain a nested copy of the project.
 
 ## Project status
 
-Phase 6.2 is complete. Authentication, user administration, projects, teams, tasks, and task assignments are implemented. The database foundations for appointments, habits, mentions, and activity logs are retained for planned future phases; their APIs are not yet implemented.
-
-The separate React frontend has completed its Phase 1 infrastructure and Phase 2 design-system foundations. Business screens and integrations remain deferred.
+The workspace includes projects, teams, task lists and Kanban, My Work, appointments and RSVP, habits, notifications, activity logs, and user administration. Account access includes invitations, password reset, and two-factor sign-in. Task comments, attachments, and mentions have database foundations and remain pending in the API and workspace.
 
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the architecture, security and authorization decisions, implemented modules, completed phases, known issues, and roadmap.
 
@@ -39,7 +37,13 @@ Run migrations only against a new or intentionally selected development database
 php artisan migrate
 ```
 
-The [frontend/](frontend/) directory contains the independent React/TypeScript application. It currently provides architecture, shared design-system components, and a development-only showcase; no business feature screens or integrations are implemented yet. See [frontend/README.md](frontend/README.md) and [frontend/docs/DESIGN_SYSTEM.md](frontend/docs/DESIGN_SYSTEM.md).
+The [frontend/](frontend/) directory contains the React and TypeScript workspace. The Laravel build uses its Inertia entry point. Install both sets of Node dependencies before building.
+
+```sh
+npm ci
+npm ci --prefix frontend
+npm run build
+```
 
 ## Verification
 
@@ -55,10 +59,12 @@ Inspect registered application routes:
 php artisan route:list --except-vendor
 ```
 
-Build the configured Vite assets when the Node dependencies are installed:
+Run the frontend checks:
 
 ```sh
-npm run build
+npm --prefix frontend run typecheck
+npm --prefix frontend run lint
+npm --prefix frontend test
 ```
 
 ## Project documentation
