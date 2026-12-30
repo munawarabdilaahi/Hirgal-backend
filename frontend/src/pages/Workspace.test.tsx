@@ -91,6 +91,37 @@ describe('session workspace appointments and habits', () => {
     expect(screen.getByRole('link', { name: 'Appointments' })).toHaveAttribute('href', '/appointments');
   });
 
+  it('books an appointment in the time zone of the account without asking for an offset', async () => {
+    window.history.replaceState(null, '', '/appointments');
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+    });
+    const request = vi.spyOn(apiClient, 'request').mockResolvedValue({ data: { data: {} } });
+
+    render(<AppProviders><Workspace user={{ ...user, timezone: 'Africa/Mogadishu', permissions: ['appointments.view', 'appointments.create'] }}
+      frontendUrl="https://legacy.example" /></AppProviders>);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add booking' }));
+    expect(screen.queryByText(/UTC offset/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Times are in Africa\/Mogadishu/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Planning' } });
+    for (const [field, time] of [['Starts at', '14:00'], ['Ends at', '15:00']]) {
+      fireEvent.change(screen.getByRole('textbox', { name: `${field} date` }), { target: { value: '2027-01-05' } });
+      fireEvent.change(screen.getByRole('textbox', { name: `${field} time` }), { target: { value: time } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save appointment' }));
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      url: '/appointments', method: 'post',
+      data: expect.objectContaining({
+        timezone: 'Africa/Mogadishu', start_time: '2027-01-05T14:00:00+03:00', end_time: '2027-01-05T15:00:00+03:00',
+      }),
+    })));
+    expect(get).toHaveBeenCalledWith('/appointments/calendar', {
+      params: expect.objectContaining({ from: expect.stringMatching(/T21:00:00Z$/), to: expect.stringMatching(/T21:00:00Z$/) }),
+    });
+  });
+
   it('opens the habits list and navigates to the new habit form', async () => {
     window.history.replaceState(null, '', '/habits');
     const activity = vi.spyOn(habitApi, 'activity').mockResolvedValue({ from: '2025-11-15', through: '2026-11-14', days: [] });

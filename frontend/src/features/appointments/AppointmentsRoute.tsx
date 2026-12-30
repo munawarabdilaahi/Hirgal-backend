@@ -7,6 +7,8 @@ import { EmptyState } from '@/components/feedback/EmptyState';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { PageHeader } from '@/components/layout/primitives';
 import { WorkStatusBadge } from '@/components/ui/work-status-badge';
+import { isCalendarDate } from '@/lib/calendar-date';
+import { formatZonedTime, zonedTimestamp } from '@/lib/zoned-time';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -38,28 +40,25 @@ export interface Appointment {
   participants?: { user_id: number; name?: string; status: string }[];
 }
 
-function upcomingRange() {
-  const today = new Date().toISOString().slice(0, 10);
+function upcomingRange(timeZone: string) {
+  const today = formatZonedTime(Date.now(), timeZone).slice(0, 10);
   const end = new Date(`${today}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + 30);
   return { from: today, to: end.toISOString().slice(0, 10) };
 }
 
-function formatAppointmentTime(value: string, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-    timeZoneName: 'longOffset',
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
-  const offset = get('timeZoneName')?.slice(3) || 'Z';
-  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}${offset}`;
+/** The instant a calendar date begins in the zone; some zones skip midnight when clocks change. */
+function startOfDay(date: string, timeZone: string) {
+  const start = zonedTimestamp(date, '00:00', timeZone) ?? zonedTimestamp(date, '01:00', timeZone) ?? `${date}T00:00:00Z`;
+  return new Date(start).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function timeZoneLabel(timeZone: string) {
+  return timeZone.replace(/_/g, ' ');
+}
+
+function formatDateTime(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
 }
 
 export function AppointmentsRoute() {
@@ -73,9 +72,11 @@ export function BookingCreateDialog({ user, onClose }: { user: ApiUser; onClose:
 
 function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; closeCreateDialog?: () => void }) {
   const queryClient = useQueryClient();
+  const timeZone = user?.timezone || 'UTC';
+  const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [status, setStatus] = useState('');
   const [confirmation, setConfirmation] = useState<'cancel' | 'delete' | null>(null);
-  const [range, setRange] = useState(upcomingRange);
+  const [range, setRange] = useState(() => upcomingRange(timeZone));
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -87,10 +88,10 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
   const [invitee, setInvitee] = useState<ApiDirectoryUser | null>(null);
   const [conflict, setConflict] = useState(false);
   const appointments = useQuery({
-    queryKey: ['appointments', 'calendar', range, page, status],
+    queryKey: ['appointments', 'calendar', range, timeZone, page, status],
     enabled: !closeCreateDialog,
     queryFn: async () => (await apiClient.get<ApiPaginatedResponse<Appointment>>('/appointments/calendar', {
-      params: { from: `${range.from}T00:00:00Z`, to: `${range.to}T00:00:00Z`, status: status || undefined, page },
+      params: { from: startOfDay(range.from, timeZone), to: startOfDay(range.to, timeZone), status: status || undefined, page },
     })).data,
   });
   const detail = useQuery({
@@ -117,6 +118,7 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
     },
   });
   const appointment = detail.data;
+  const bookingTimeZone = appointment?.timezone ?? timeZone;
   const canUpdate = appointment?.capabilities?.update === true;
   const active = appointment?.status === 'scheduled' || appointment?.status === 'confirmed';
   const participant = appointment?.participants?.find((person) => person.user_id === user?.id);
@@ -177,10 +179,13 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
           )}
           <label>Title<Input name="title" defaultValue={appointment?.title} maxLength={255} required /></label>
           <label>Description<Input name="description" defaultValue={appointment?.description ?? ''} /></label>
-          <label>Time zone<Input name="timezone" defaultValue={appointment?.timezone ?? 'UTC'} required /></label>
-          <DateTimeField label="Starts at" name="start_time" defaultValue={appointment && formatAppointmentTime(appointment.start_time, appointment.timezone)} />
-          <DateTimeField label="Ends at" name="end_time" defaultValue={appointment && formatAppointmentTime(appointment.end_time, appointment.timezone)} />
-          <p className="text-sm text-muted-foreground">For local times, include the UTC offset for the chosen time zone. Use Z for UTC.</p>
+          <input type="hidden" name="timezone" value={bookingTimeZone} />
+          <DateTimeField label="Starts at" name="start_time" timeZone={bookingTimeZone} defaultValue={appointment?.start_time} />
+          <DateTimeField label="Ends at" name="end_time" timeZone={bookingTimeZone} defaultValue={appointment?.end_time} />
+          <p className="text-sm text-muted-foreground">
+            Times are in {timeZoneLabel(bookingTimeZone)}, {appointment ? 'the time zone of this booking.' : 'the time zone in your account preferences.'}
+            {!appointment && deviceTimeZone !== bookingTimeZone && ` This device is set to ${timeZoneLabel(deviceTimeZone)}.`}
+          </p>
           {mutation.isError && <p role="alert" className="text-sm text-destructive">{Object.values(getApiValidationErrors(mutation.error)).join(' ') || getSafeErrorMessage(mutation.error)}</p>}
           <FormDialogActions pending={mutation.isPending} submitLabel="Save appointment" />
         </form>
@@ -203,7 +208,8 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
         const fields = new FormData(event.currentTarget);
         const from = String(fields.get('from'));
         const to = String(fields.get('to'));
-        const duration = Date.parse(to) - Date.parse(from);
+        const duration = isCalendarDate(from) && isCalendarDate(to)
+          ? Date.parse(startOfDay(to, timeZone)) - Date.parse(startOfDay(from, timeZone)) : NaN;
         if (!Number.isFinite(duration) || duration <= 0 || duration > 90 * 86_400_000) {
           setRangeError('Choose an end date after the start date and a range of at most 90 days.');
           return;
@@ -212,8 +218,8 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
         setRange({ from, to });
         setPage(1);
       }}>
-        <div className="grid gap-2"><label htmlFor="appointment-from">From (UTC)</label><DateField id="appointment-from" aria-label="From (UTC)" name="from" defaultValue={range.from} required /></div>
-        <div className="grid gap-2"><label htmlFor="appointment-to">Until (UTC)</label><DateField id="appointment-to" aria-label="Until (UTC)" name="to" defaultValue={range.to} required /></div>
+        <div className="grid gap-2"><label htmlFor="appointment-from">From</label><DateField id="appointment-from" aria-label="From" name="from" defaultValue={range.from} required /></div>
+        <div className="grid gap-2"><label htmlFor="appointment-to">Until</label><DateField id="appointment-to" aria-label="Until" name="to" defaultValue={range.to} required /></div>
         <label className="grid gap-2 text-sm font-medium">Status
           <ChoiceSelect value={status} onValueChange={(nextValue) => { setStatus(nextValue); setPage(1); }}>
             <ChoiceOption value="">All statuses</ChoiceOption>
@@ -233,7 +239,7 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
             {appointments.data.data.map((item) => (
               <li key={item.uuid} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => { setSelected(item.uuid); setInvitee(null); setEditing(false); mutation.reset(); }}>{item.title}</Button>
-                <span className="text-sm text-muted-foreground">{new Date(item.start_time).toLocaleString()} · <WorkStatusBadge status={item.status} /></span>
+                <span className="text-sm text-muted-foreground">{formatDateTime(item.start_time, timeZone)} · <WorkStatusBadge status={item.status} /></span>
               </li>
             ))}
           </ul>
@@ -246,7 +252,7 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
         <section className="grid gap-3 rounded-lg border p-4" id="appointment-details" aria-label="Appointment details">
           <h2 className="text-lg font-semibold">{appointment.title}</h2>
           <p>{appointment.description}</p>
-          <p>{new Date(appointment.start_time).toLocaleString()} to {new Date(appointment.end_time).toLocaleString()}</p>
+          <p>{formatDateTime(appointment.start_time, timeZone)} to {formatDateTime(appointment.end_time, timeZone)} ({timeZoneLabel(timeZone)})</p>
           <p>Organizer: {appointment.organizer.name}</p>
           {appointment.participants?.map((person) => <p key={person.user_id}>{person.name ?? 'Participant'} · {person.status}</p>)}
           {participant && active && (
