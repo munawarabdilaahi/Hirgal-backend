@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Api\V1\Tasks;
 
+use App\Enums\AccountStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\TaskCommentResource;
+use App\Jobs\SendTaskDiscussionEmail;
 use App\Models\Task;
 use App\Models\User;
 use App\Policies\TaskPolicy;
@@ -69,6 +71,24 @@ class TaskCommentController extends Controller
                 && Gate::forUser($recipient)->allows('view', $task));
 
         $notifications->notifyTask($task, $parent ? 'task_comment_replied' : 'task_commented', $actor, $recipients);
+
+        $subject = $parent ? 'New task discussion reply' : 'New task comment';
+        $url = rtrim(config('app.frontend_url', config('app.url')), '/')."/tasks?task={$task->uuid}";
+        $from = config('mail.from.name').' <'.config('mail.from.address').'>';
+
+        foreach ($recipients->unique('id') as $recipient) {
+            if ($recipient->id === $actor->id || $recipient->account_status !== AccountStatus::Active
+                || ! $recipient->wantsTaskDiscussionEmail()) {
+                continue;
+            }
+
+            SendTaskDiscussionEmail::dispatch($comment->id, $recipient->id, [
+                'from' => $from,
+                'to' => [$recipient->email],
+                'subject' => $subject,
+                'text' => "$subject on Hirgal. Open the task to read it:\n$url",
+            ], now()->addHours(2))->afterCommit();
+        }
 
         return ApiResponse::success(
             data: new TaskCommentResource($comment->setRelation('author', $actor)->setRelation('parent', $parent)),

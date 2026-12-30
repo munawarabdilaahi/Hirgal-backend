@@ -45,6 +45,13 @@ class User extends Authenticatable
         ];
     }
 
+    public function wantsTaskDiscussionEmail(): bool
+    {
+        $preferences = $this->profile?->notification_preferences ?? [];
+
+        return (bool) ($preferences['email_notifications'] ?? $preferences['email'] ?? false);
+    }
+
     public function profile(): HasOne
     {
         return $this->hasOne(UserProfile::class);
