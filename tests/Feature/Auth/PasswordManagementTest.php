@@ -46,8 +46,8 @@ class PasswordManagementTest extends TestCase
         config(['queue.default' => 'database', 'mail.default' => 'array']);
         $users = User::factory()->count(100)->create();
 
-        foreach ($users as $index => $user) {
-            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.($index + 1)])
+        foreach ($users as $user) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.1'])
                 ->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])
                 ->assertOk();
         }

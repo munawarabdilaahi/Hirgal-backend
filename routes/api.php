@@ -66,7 +66,7 @@ Route::prefix('v1')->group(function (): void {
             ->name('api.v1.auth.two-factor.cancel');
 
         Route::post('/forgot-password', [PasswordController::class, 'forgotPassword'])
-            ->middleware('throttle:password-reset')
+            ->middleware('throttle:password-reset-request')
             ->name('api.v1.auth.forgot-password');
 
         Route::post('/reset-password', [PasswordController::class, 'resetPassword'])
