@@ -84,6 +84,13 @@ export function AccountSettings({
                 </li>
               );
             })}
+            {user.roles.some((role) => role.slug === 'system-admin') ? (
+              <li className="shrink-0">
+                <a className="flex rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground" href="/settings/plans">
+                  Plans
+                </a>
+              </li>
+            ) : null}
           </ul>
         </nav>
         <div className="min-w-0">

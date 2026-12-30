@@ -130,6 +130,8 @@
         .content-card p { margin: 0; color: #6c7a8a; font-size: 12px; line-height: 1.75; }
         .content-card .feature-icon { width: 40px; height: 40px; }
         .pricing-card { max-width: 760px; margin: 0 auto; padding: 32px; border: 1px solid #dfe8f0; border-radius: 16px; background: white; box-shadow: 0 12px 35px #24466b0b; text-align: center; }
+        .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; max-width: 760px; margin: 0 auto; }
+        .pricing-grid .pricing-card { width: 100%; }
         .pricing-card h3 { margin: 0 0 9px; color: #203950; font-size: 19px; }
         .pricing-card p { max-width: 550px; margin: 0 auto; color: #6c7a8a; font-size: 13px; line-height: 1.75; }
         .pricing-card .button { margin-top: 20px; }
@@ -288,8 +290,22 @@
 
         <section class="content-section" id="pricing">
             <div class="wrap">
-                <div class="section-intro"><span class="eyebrow">Pricing and access</span><h2>Workspace access is managed by your organization</h2><p>Hirgal does not show a public price list here. Your workspace administrator can share the access and plan details that apply to your team.</p></div>
-                <div class="pricing-card"><h3>Already part of a Hirgal team?</h3><p>Sign in to open your workspace. If you need access, ask your team administrator to send you an invitation.</p><a class="button button-primary" href="{{ route('login') }}">Login to Hirgal <span aria-hidden="true">→</span></a></div>
+                <div class="section-intro">
+                    <h2>Pricing per workspace</h2>
+                    <p>Member limits include active members and administrators.</p>
+                </div>
+                <div class="pricing-grid">
+                    @foreach ($plans as $plan)
+                        <article class="pricing-card">
+                            <h3>{{ $plan->name }}</h3>
+                            <p><strong>${{ number_format($plan->monthly_price_cents / 100, $plan->monthly_price_cents % 100 === 0 ? 0 : 2) }}</strong> USD / month</p>
+                            <p>Up to {{ $plan->member_limit }} active members</p>
+                            @if ($plan->trial_days > 0)
+                                <p>{{ $plan->trial_days }}-day Business trial planned</p>
+                            @endif
+                        </article>
+                    @endforeach
+                </div>
             </div>
         </section>
 
