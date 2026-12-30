@@ -503,7 +503,7 @@ class SecurityHardeningTest extends TestCase
         config(['app.frontend_url' => 'https://app.hirgal.com']);
 
         $user = $this->createUserWithRole($this->memberRole, ['email' => 'notif-user@example.com']);
-        $notification = new ResetPasswordNotification('test-token-123', 'notif-user@example.com');
+        $notification = new ResetPasswordNotification('test-token-123', 'notif-user@example.com', now()->addHour());
 
         $mailMessage = $notification->toMail($user);
 
