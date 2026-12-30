@@ -32,7 +32,7 @@ Route::middleware(HandleInertiaRequests::class)->group(function (): void {
     });
 
     Route::get('/forgot-password', [PasswordController::class, 'requestLink'])->name('password.request');
-    Route::post('/forgot-password', [PasswordController::class, 'sendLink'])->middleware('throttle:password-reset')->name('password.email');
+    Route::post('/forgot-password', [PasswordController::class, 'sendLink'])->middleware('throttle:password-reset-request')->name('password.email');
     Route::get('/reset-password', [PasswordController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [PasswordController::class, 'update'])->middleware('throttle:password-reset')->name('password.update');
 

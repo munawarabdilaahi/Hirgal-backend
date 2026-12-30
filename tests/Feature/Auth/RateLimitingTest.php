@@ -47,22 +47,29 @@ class RateLimitingTest extends TestCase
 
     public function test_forgot_password_endpoint_enforces_rate_limiting(): void
     {
-        RateLimiter::clear('password-reset');
-
-        // First 5 attempts allowed
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 120; $i++) {
             $response = $this->postJson('/api/v1/auth/forgot-password', [
                 'email' => "user{$i}@hirgal.local",
             ]);
             $response->assertOk();
         }
 
-        // 6th attempt blocked with 429
         $throttledResponse = $this->postJson('/api/v1/auth/forgot-password', [
-            'email' => 'user6@hirgal.local',
+            'email' => 'another@hirgal.local',
         ]);
 
         $throttledResponse->assertStatus(429)
+            ->assertHeader('Retry-After')
+            ->assertJsonPath('error_code', 'RATE_LIMIT_EXCEEDED');
+    }
+
+    public function test_forgot_password_limits_the_same_email_across_routes_and_ips(): void
+    {
+        $this->post('/forgot-password', ['email' => 'target@hirgal.local'])->assertRedirect();
+
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.2'])
+            ->postJson('/api/v1/auth/forgot-password', ['email' => 'TARGET@hirgal.local'])
+            ->assertStatus(429)
             ->assertJsonPath('error_code', 'RATE_LIMIT_EXCEEDED');
     }
 }

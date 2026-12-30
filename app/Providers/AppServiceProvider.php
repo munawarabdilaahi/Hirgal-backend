@@ -34,6 +34,11 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiting(): void
     {
         RateLimiter::for('api', function (Request $request) {
+            if ($request->routeIs('api.v1.auth.forgot-password')) {
+                // This route has its own IP and email limits, shared with the web form.
+                return Limit::none();
+            }
+
             // Resolve the user through the Sanctum guard explicitly: group-level
             // throttling runs before route auth middleware, so the default guard
             // would be unresolved here. Keys are prefixed to keep user and IP
@@ -47,6 +52,18 @@ class AppServiceProvider extends ServiceProvider
             $email = (string) $request->input('email');
 
             return Limit::perMinute(5)->by($email.$request->ip());
+        });
+
+        RateLimiter::for('password-reset-request', function (Request $request): array {
+            $email = $request->input('email');
+            $normalizedEmail = is_string($email) && strlen($email) <= 254
+                ? strtolower(trim($email))
+                : '';
+
+            return [
+                Limit::perMinute(120)->by('ip:'.$request->ip()),
+                Limit::perMinute(1)->by('email:'.hash('sha256', $normalizedEmail)),
+            ];
         });
 
         RateLimiter::for('password-reset', function (Request $request) {
