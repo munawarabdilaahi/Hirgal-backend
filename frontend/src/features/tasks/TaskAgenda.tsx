@@ -18,7 +18,7 @@ import type { Task } from './TasksRoute';
 type ScheduleGroup = 'overdue' | 'today' | 'tomorrow' | 'upcoming' | 'other';
 export type TaskSchedule = Record<ScheduleGroup | 'due_today' | 'due_tomorrow' | 'done_today', number>;
 export type TaskListResponse = ApiPaginatedResponse<Task> & { meta: ApiPaginatedResponse<Task>['meta'] & { schedule?: TaskSchedule } };
-type QueryParams = Record<string, string | number | undefined>;
+export type QueryParams = Record<string, string | number | undefined>;
 
 const groups = [
   { key: 'overdue', title: 'Overdue tasks' },

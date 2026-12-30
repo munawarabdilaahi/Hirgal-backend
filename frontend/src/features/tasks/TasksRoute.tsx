@@ -9,6 +9,7 @@ import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/primitives';
 import { WorkStatusBadge } from '@/components/ui/work-status-badge';
+import { formatZonedTime } from '@/lib/zoned-time';
 import { useDebouncedValue } from '@/features/users/use-debounced-value';
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -109,9 +110,9 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
     ...(projectFilter ? { project: projectFilter } : {}),
   };
   const tasks = useQuery({
-    queryKey: ['tasks', 'list', user?.id, listParams, page, assignedToMe, board, canViewTasks],
+    queryKey: ['tasks', 'list', user?.id, listParams, page, assignedToMe, canViewTasks],
     queryFn: async () => (await apiClient.get<TaskListResponse>('/tasks', {
-      params: { ...listParams, page, ...(!assignedToMe && canViewTasks ? { with_schedule: 1 } : {}), ...(board ? { with_move_permissions: 1 } : {}) },
+      params: { ...listParams, page, ...(!assignedToMe && canViewTasks ? { with_schedule: 1 } : {}) },
     })).data,
     enabled: Boolean(user) && !closeCreateDialog && taskSearch.trim() === searchTerm && (!assignedToMe || (canViewTasks && assignee !== undefined)),
   });
@@ -357,17 +358,20 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
         </div>
       </div>
       )}
-      {tasks.isPending && <LoadingState label="Loading tasks" layout={board ? "board" : "list"} />}
-      {tasks.isError && <ErrorState title="Could not load tasks" description={getSafeErrorMessage(tasks.error)} onRetry={() => void tasks.refetch()} />}
-      {!assignedToMe && canViewTasks && !board && tasks.data ? (
+      {board && canViewTasks && (
+        <TaskBoard actorId={user?.id} params={listParams} statuses={statuses} onOpenTask={openTask}
+          today={formatZonedTime(referenceDate.getTime(), user?.timezone || 'UTC').slice(0, 10)} />
+      )}
+      {!board && tasks.isPending && <LoadingState label="Loading tasks" layout="list" />}
+      {!board && tasks.isError && <ErrorState title="Could not load tasks" description={getSafeErrorMessage(tasks.error)} onRetry={() => void tasks.refetch()} />}
+      {board ? null : !assignedToMe && canViewTasks && tasks.data ? (
         <TaskAgenda actorId={user?.id} key={JSON.stringify(listParams)} params={listParams} schedule={schedule} open={agendaOpen}
           onToggle={(group) => setAgendaOpen((current) => ({ ...current, [group]: !(current[group] ?? group === 'today') }))}
           onOpenTask={openTask} statusLabels={statuses} />
       ) : tasks.data && (
         <>
           {tasks.data.data.length === 0 && <EmptyState title={assignedToMe ? 'No assigned tasks match this view.' : 'No tasks match this view.'} />}
-          {board ? <TaskBoard tasks={tasks.data.data} statuses={statuses} onOpenTask={openTask} /> :
-            tasks.data.data.length > 0 && <div className="@container overflow-hidden rounded-xl border bg-card shadow-card">
+          {tasks.data.data.length > 0 && <div className="@container overflow-hidden rounded-xl border bg-card shadow-card">
             <div className="flex items-center justify-between gap-3 border-b px-3 py-2.5 sm:px-4">
             <h2 className="text-sm font-semibold">{canViewTasks ? 'Task list' : 'Private tasks'}</h2>
               <p className="text-xs tabular-nums text-muted-foreground">
