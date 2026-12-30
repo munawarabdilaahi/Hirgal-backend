@@ -4,6 +4,7 @@ namespace Tests\Feature\Tasks;
 
 use App\Enums\ProjectMemberRole;
 use App\Enums\UserRole;
+use App\Jobs\SendTaskDiscussionEmail;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\Role;
@@ -16,8 +17,11 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
+use RuntimeException;
 use Tests\TestCase;
 
 class TaskDiscussionTest extends TestCase
@@ -27,6 +31,7 @@ class TaskDiscussionTest extends TestCase
     public function test_a_comment_notifies_the_creator_and_eligible_assignees_once(): void
     {
         Notification::fake();
+        Bus::fake([SendTaskDiscussionEmail::class]);
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
         [$creator, $assignee, $author, $outsider] = User::factory()->count(4)->create()->all();
         $role = Role::where('slug', UserRole::Member->value)->firstOrFail();
@@ -34,6 +39,7 @@ class TaskDiscussionTest extends TestCase
 
         foreach ([$creator, $assignee, $author, $outsider] as $user) {
             $user->roles()->attach($role);
+            $user->profile()->updateOrCreate([], ['notification_preferences' => ['email_notifications' => true]]);
             if ($user->id !== $outsider->id) {
                 ProjectMember::factory()->create([
                     'project_id' => $project->id,
@@ -87,9 +93,49 @@ class TaskDiscussionTest extends TestCase
         Notification::assertSentTo($author, TaskNotification::class, function (TaskNotification $notification) use ($author): bool {
             return $notification->toArray($author)['event'] === 'task_comment_replied';
         });
+        Bus::assertDispatchedTimes(SendTaskDiscussionEmail::class, 4);
+        $reply = $task->comments()->where('parent_id', $parent->id)->sole();
+        foreach ([[$parent, $creator], [$parent, $assignee], [$reply, $creator], [$reply, $author]] as [$comment, $recipient]) {
+            Bus::assertDispatched(SendTaskDiscussionEmail::class, fn ($job) => $job->commentId === $comment->id
+                && $job->recipientId === $recipient->id);
+        }
+
         Notification::assertSentToTimes($creator, TaskNotification::class, 2);
         Notification::assertSentToTimes($assignee, TaskNotification::class, 1);
         Notification::assertNotSentTo($outsider, TaskNotification::class);
+    }
+
+    public function test_a_retry_reuses_the_same_resend_key_and_payload(): void
+    {
+        config(['services.resend.key' => 'test-key']);
+        Http::fake(['https://api.resend.com/emails' => Http::sequence()
+            ->push([], 429)
+            ->push(['id' => 'accepted'], 200)]);
+        $task = Task::factory()->create(['project_id' => null]);
+        $recipient = $task->creator;
+        $recipient->profile()->updateOrCreate([], ['notification_preferences' => ['email_notifications' => true]]);
+        $comment = TaskComment::factory()->for($task)->create();
+        $payload = [
+            'from' => 'Hirgal <sender@example.test>',
+            'to' => [$recipient->email],
+            'subject' => 'New task comment',
+            'text' => 'Open the task to read it.',
+        ];
+        $job = new SendTaskDiscussionEmail($comment->id, $recipient->id, $payload, now()->addHours(2));
+
+        try {
+            $job->handle();
+            $this->fail('Expected rate limiting to trigger a retry.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('429', $exception->getMessage());
+        }
+
+        $job->handle();
+        Http::assertSentCount(2);
+        foreach (Http::recorded() as [$request]) {
+            $this->assertTrue($request->hasHeader('Idempotency-Key', "hirgal-discussion/{$comment->id}/{$recipient->id}"));
+            $this->assertSame($payload, $request->data());
+        }
     }
 
     public function test_a_reply_cannot_reference_a_comment_on_another_task(): void
