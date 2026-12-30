@@ -117,20 +117,22 @@ describe('session workspace appointments and habits', () => {
 });
 
 describe('session workspace task actions', () => {
-  it('posts a plain-text comment in the open task discussion', async () => {
+  it('posts a plain-text comment and replies to it in the open task discussion', async () => {
     window.history.replaceState(null, '', '/tasks?task=discussion-task');
     const task = { uuid: 'discussion-task', title: 'Draft report', project: null, assignees: [], status: 'todo', priority: 'medium' };
     const comment = { id: 1, author_name: 'Amina Hassan', body: 'How is the draft coming along?', created_at: '2026-12-30T10:00:00Z' };
-    let posted = false;
+    const reply = { id: 2, author_name: 'Amina Hassan', body: 'The draft is ready.', created_at: comment.created_at, reply_to: { id: comment.id, author_name: comment.author_name, excerpt: comment.body } };
+    const posted: Array<typeof comment | typeof reply> = [];
     vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
       data: path === '/tasks/discussion-task' ? { data: task } : {
-        data: path === '/tasks/discussion-task/comments' && posted ? [comment] : [],
+        data: path === '/tasks/discussion-task/comments' ? [...posted] : [],
         meta: { current_page: 1, last_page: 1, total: 0, per_page: 15 },
       },
     }));
     const post = vi.spyOn(apiClient, 'post').mockImplementation(async () => {
-      posted = true;
-      return { data: { data: comment } };
+      const entry = posted.length ? reply : comment;
+      posted.unshift(entry);
+      return { data: { data: entry } };
     });
 
     render(<AppProviders><Workspace user={user} frontendUrl="https://legacy.example" /></AppProviders>);
@@ -144,6 +146,16 @@ describe('session workspace task actions', () => {
     expect(await screen.findByText(comment.body)).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith('/tasks/discussion-task/comments', { body: comment.body });
     expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to comment by Amina Hassan' }));
+    const replyInput = screen.getByRole('textbox', { name: 'Reply to Amina Hassan' });
+    expect(replyInput).toHaveFocus();
+    fireEvent.change(replyInput, { target: { value: reply.body } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post reply' }));
+
+    expect(await screen.findByText(reply.body)).toBeInTheDocument();
+    expect(screen.getByText('Reply to Amina Hassan')).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/tasks/discussion-task/comments', { body: reply.body, parent_id: comment.id });
   });
 
   it('keeps the same Add task button and creation wizard in list and board views', async () => {

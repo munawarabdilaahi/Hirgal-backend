@@ -12,6 +12,7 @@ use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class TaskCommentController extends Controller
@@ -20,7 +21,10 @@ class TaskCommentController extends Controller
     {
         $this->authorizeDiscussion($request->user(), $task);
 
-        $comments = $task->comments()->with('author:id,name')->latest('id')->paginate(15);
+        $comments = $task->comments()
+            ->with(['author:id,name', 'parent' => fn ($query) => $query->where('task_id', $task->id)->with('author:id,name')])
+            ->latest('id')
+            ->paginate(15);
 
         return ApiResponse::success(
             data: TaskCommentResource::collection($comments->items()),
@@ -38,23 +42,36 @@ class TaskCommentController extends Controller
         $actor = $request->user();
         $this->authorizeDiscussion($actor, $task);
 
-        $validated = $request->validate(['body' => ['required', 'string', 'max:4000']]);
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:4000'],
+            'parent_id' => ['sometimes', 'required', 'integer', 'min:1'],
+        ]);
+
+        $parent = null;
+        if (isset($validated['parent_id'])) {
+            $parent = $task->comments()->with('author')->find($validated['parent_id']);
+            if ($parent === null) {
+                throw ValidationException::withMessages(['parent_id' => 'This comment is no longer available in the discussion.']);
+            }
+        }
+
         $comment = $task->comments()->create([
             'user_id' => $actor->id,
             'body' => trim($validated['body']),
+            'parent_id' => $parent?->id,
         ]);
 
         $task->load(['assignees', 'creator']);
         $recipients = $task->assignees->collect()
-            ->push($task->creator)
+            ->push($task->creator, $parent?->author)
             ->filter(fn (?User $recipient): bool => $recipient !== null
                 && TaskPolicy::isWithinScope($recipient, $task)
                 && Gate::forUser($recipient)->allows('view', $task));
 
-        $notifications->notifyTask($task, 'task_commented', $actor, $recipients);
+        $notifications->notifyTask($task, $parent ? 'task_comment_replied' : 'task_commented', $actor, $recipients);
 
         return ApiResponse::success(
-            data: new TaskCommentResource($comment->setRelation('author', $actor)),
+            data: new TaskCommentResource($comment->setRelation('author', $actor)->setRelation('parent', $parent)),
             status: Response::HTTP_CREATED,
         );
     }

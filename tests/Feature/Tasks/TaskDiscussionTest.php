@@ -75,6 +75,37 @@ class TaskDiscussionTest extends TestCase
                 && $payload['action_url'] === "/tasks?task={$task->uuid}"
                 && ! str_contains($payload['message'], 'How is the draft coming along?');
         });
+        $parent = $task->comments()->sole();
+        $this->postJson($url, ['body' => 'The draft is ready.', 'parent_id' => $parent->id])
+            ->assertCreated()
+            ->assertJsonPath('data.reply_to.id', $parent->id)
+            ->assertJsonPath('data.reply_to.author_name', $author->name);
+        $this->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('data.0.reply_to.excerpt', $parent->body);
+
+        Notification::assertSentTo($author, TaskNotification::class, function (TaskNotification $notification) use ($author): bool {
+            return $notification->toArray($author)['event'] === 'task_comment_replied';
+        });
+        Notification::assertSentToTimes($creator, TaskNotification::class, 2);
+        Notification::assertSentToTimes($assignee, TaskNotification::class, 1);
+        Notification::assertNotSentTo($outsider, TaskNotification::class);
+    }
+
+    public function test_a_reply_cannot_reference_a_comment_on_another_task(): void
+    {
+        Notification::fake();
+        $task = Task::factory()->create(['project_id' => null]);
+        $otherComment = TaskComment::factory()->create();
+        Sanctum::actingAs($task->creator);
+
+        $this->postJson("/api/v1/tasks/{$task->uuid}/comments", [
+            'body' => 'A reply',
+            'parent_id' => $otherComment->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors('parent_id');
+
+        $this->assertDatabaseCount('task_comments', 1);
+        Notification::assertNothingSent();
     }
 
     public function test_users_outside_task_scope_cannot_read_or_post_comments(): void
