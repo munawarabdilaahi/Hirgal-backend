@@ -1,9 +1,11 @@
 import { apiClient } from '@/services/api/apiClient';
 import type {
+  ApiActivityItem,
   ApiMilestone,
   ApiPaginatedResponse,
   ApiProject,
   ApiProjectMember,
+  ApiTaskFile,
   ApiTeam,
   ApiSuccess,
   ProjectFilters,
@@ -75,5 +77,13 @@ export const projectApi = {
   },
   async deleteMilestone(uuid: string, milestoneUuid: string): Promise<void> {
     await apiClient.delete(`/projects/${uuid}/milestones/${milestoneUuid}`);
+  },
+  async files(uuid: string, page = 1): Promise<ApiPaginatedResponse<ApiTaskFile>> {
+    const response = await apiClient.get<ApiPaginatedResponse<ApiTaskFile>>(`/projects/${uuid}/files`, { params: { page } });
+    return response.data;
+  },
+  async activity(uuid: string, page = 1): Promise<ApiPaginatedResponse<ApiActivityItem>> {
+    const response = await apiClient.get<ApiPaginatedResponse<ApiActivityItem>>(`/projects/${uuid}/activity`, { params: { page } });
+    return response.data;
   },
 };

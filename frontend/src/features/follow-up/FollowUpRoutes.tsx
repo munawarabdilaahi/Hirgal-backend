@@ -15,7 +15,7 @@ import { LoadingState } from '@/components/feedback/LoadingState';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasPermission } from '@/features/auth/permissions';
 import { apiClient } from '@/services/api/apiClient';
-import type { ApiPaginatedResponse, ApiSuccess } from '@/services/api/contracts';
+import type { ApiActivityItem, ApiPaginatedResponse, ApiSuccess } from '@/services/api/contracts';
 import {
   notificationApi,
   type NotificationItem,
@@ -26,14 +26,6 @@ import {
 } from '@/features/notifications/notification-navigation';
 import { cn } from '@/lib/utils';
 import { Trash2 } from 'lucide-react';
-
-interface ActivityItem {
-  id: number;
-  action: string;
-  actor_name: string | null;
-  description: string | null;
-  created_at: string | null;
-}
 
 export function NotificationsRoute() {
   const [page, setPage] = useState(1);
@@ -199,7 +191,7 @@ export function ActivityRoute() {
   const system = canViewSystem && showSystem;
   const activity = useQuery({
     queryKey: ['activity-logs', user?.id, system, page, filters],
-    queryFn: async () => (await apiClient.get<ApiPaginatedResponse<ActivityItem>>(
+    queryFn: async () => (await apiClient.get<ApiPaginatedResponse<ApiActivityItem>>(
       system ? '/activity-logs' : '/activity-logs/my',
       { params: {
         page,

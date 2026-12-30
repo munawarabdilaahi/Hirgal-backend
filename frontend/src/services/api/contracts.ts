@@ -271,6 +271,14 @@ export interface ApiTaskFile {
   created_at: string | null;
 }
 
+export interface ApiActivityItem {
+  id: number;
+  action: string;
+  actor_name: string | null;
+  description: string | null;
+  created_at: string | null;
+}
+
 export interface ApiProject {
   id: number;
   uuid: string;

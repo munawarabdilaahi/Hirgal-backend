@@ -1,7 +1,9 @@
 import { SearchInput } from '@/components/ui/search-input';
 import { ConfirmRemoveButton } from '@/components/ui/action-confirmation';
 import { DateField } from '@/components/ui/date-field';
-import { isCalendarDate } from '@/lib/calendar-date';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { formatCalendarDate, isCalendarDate } from '@/lib/calendar-date';
+import { formatZonedTime } from '@/lib/zoned-time';
 import { FormField } from '@/components/ui/form-field';
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
@@ -22,15 +24,20 @@ import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { WorkStatusBadge } from '@/components/ui/work-status-badge';
-import { capitalize } from '@/lib/utils';
+import { capitalize, cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasGlobalRole, hasPermission } from '@/features/auth/permissions';
 import { useDebouncedValue } from '@/features/users/use-debounced-value';
 import { DirectoryUserPicker } from '@/features/users/DirectoryUserPicker';
 import { teamKeys } from '@/features/teams/team-queries';
+import { TasksView } from '@/features/tasks/TasksRoute';
+import { ProjectActivity } from './ProjectActivity';
+import { ProjectFiles } from './ProjectFiles';
+import { ProjectMilestones } from './ProjectMilestones';
+import { ProjectProgress } from './ProjectProgress';
 import { ProjectTeamAllocationPicker } from './ProjectTeamAllocationPicker';
-import { projectKeys, useProject, useProjectAction, useProjectMembers, useProjectTeams, useProjects, useSaveProject } from './project-queries';
+import { projectKeys, useProject, useProjectAction, useProjectMembers, useProjectMilestones, useProjectTeams, useProjects, useSaveProject } from './project-queries';
 import type { ApiDirectoryUser, ApiProject, ApiTeam, ProjectStatus, SaveProjectRequest } from '@/services/api/contracts';
 import { projectApi } from '@/services/api/projectApi';
 
@@ -106,10 +113,44 @@ export function ProjectsRoute() {
 }
 
 function ProjectCard({ project }: { project: ApiProject }) {
-  return <Card className="transition-shadow hover:shadow-md"><CardHeader className="gap-3"><div className="flex items-start justify-between gap-3"><FolderKanban aria-hidden="true" className="size-5 text-primary" /><WorkStatusBadge status={project.status} /></div><CardTitle><Link className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/projects/${project.uuid}`}>{project.name}</Link></CardTitle><CardDescription>{project.description || 'No description provided.'}</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><div className="flex justify-between gap-3 text-muted-foreground"><span>{project.owner?.name ? `Owner: ${project.owner.name}` : 'Owner not listed'}</span><span>{project.members_count ?? 0} members</span></div><div className="flex justify-between gap-3 text-xs text-muted-foreground"><span>Priority: {capitalize(project.priority)}</span><span>{project.due_date ? `Due ${project.due_date}` : 'No due date'}</span></div></CardContent></Card>;
+  return <Card className="transition-shadow hover:shadow-md"><CardHeader className="gap-3"><div className="flex items-start justify-between gap-3"><FolderKanban aria-hidden="true" className="size-5 text-primary" /><WorkStatusBadge status={project.status} /></div><CardTitle><Link className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/projects/${project.uuid}`}>{project.name}</Link></CardTitle><CardDescription>{project.description || 'No description provided.'}</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><div className="flex justify-between gap-3 text-muted-foreground"><span>{project.owner?.name ? `Owner: ${project.owner.name}` : 'Owner not listed'}</span><span>{project.members_count ?? 0} members</span></div><div className="flex justify-between gap-3 text-xs text-muted-foreground"><span>Priority: {capitalize(project.priority)}</span><span>{project.due_date ? `Due ${project.due_date}` : 'No due date'}</span></div>{project.progress && <ProjectProgress label={`${project.name} progress`} progress={project.progress} />}</CardContent></Card>;
+}
+
+const projectTabs = [
+  { value: 'overview', label: 'Overview' },
+  { value: 'tasks', label: 'Tasks' },
+  { value: 'milestones', label: 'Milestones' },
+  { value: 'files', label: 'Files' },
+  { value: 'team', label: 'Team' },
+  { value: 'activity', label: 'Activity' },
+];
+
+function NextMilestones({ projectUuid, today }: { projectUuid: string; today: string }) {
+  const milestones = useProjectMilestones(projectUuid);
+  const next = milestones.data?.filter((milestone) => milestone.completed_at === null).slice(0, 3) ?? [];
+  return (
+    <Card>
+      <CardHeader><CardTitle>Next milestones</CardTitle></CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        {milestones.isPending ? <LoadingState label="Loading milestones" layout="list" rows={2} />
+          : milestones.isError ? <p className="text-muted-foreground">Milestones could not be loaded.</p>
+          : next.length === 0 ? <p className="text-muted-foreground">No upcoming milestones.</p>
+          : <ul className="space-y-2">{next.map((milestone) => (
+            <li className="flex items-baseline justify-between gap-3" key={milestone.uuid}>
+              <span className="min-w-0 font-medium wrap-anywhere">{milestone.title}</span>
+              <span className={cn('shrink-0 text-xs', milestone.due_date < today ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+                {milestone.due_date < today && 'Overdue · '}{formatCalendarDate(milestone.due_date)}
+              </span>
+            </li>
+          ))}</ul>}
+        <Link className="inline-block text-primary hover:underline" to="?tab=milestones">View milestones</Link>
+      </CardContent>
+    </Card>
+  );
 }
 
 export function ProjectDetailsRoute() {
+  const [openedAt] = useState(() => Date.now());
   const [memberDialogOpen, setMemberDialogOpen] = useState(false);
   const [allocationOpen, setAllocationOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -124,7 +165,7 @@ export function ProjectDetailsRoute() {
     setMembersPageState({ projectUuid, page });
   }
   const membersQuery = useProjectMembers(projectUuid, membersPage);
-  const teamsQuery = useProjectTeams(projectUuid, hasPermission(user, 'teams.view'));
+  const teamsQuery = useProjectTeams(projectUuid, searchParams.get('tab') === 'team' && hasPermission(user, 'teams.view'));
   const queryClient = useQueryClient();
   const memberMutation = useMutation({
     mutationFn: async (request: { memberId: number; role?: 'lead' | 'member' | 'viewer'; remove?: boolean }) => {
@@ -185,6 +226,13 @@ export function ProjectDetailsRoute() {
   const canDelete = hasGlobalRole(user, 'system-admin') || (hasPermission(user, 'projects.delete') && actorRole === 'owner');
   const canManageMembers = hasPermission(user, 'projects.invite') && (actorRole === 'owner' || actorRole === 'lead');
   const canAllocateTeams = hasPermission(user, 'projects.update') && (actorRole === 'owner' || actorRole === 'lead') && hasPermission(user, 'teams.view');
+  const canViewTasks = hasPermission(user, 'tasks.view');
+  const tabs = projectTabs.filter(({ value }) => canViewTasks || (value !== 'tasks' && value !== 'files'));
+  const tab = tabs.find(({ value }) => value === searchParams.get('tab'))?.value ?? 'overview';
+  const today = formatZonedTime(openedAt, user?.timezone || 'UTC').slice(0, 10);
+  function changeTab(value: string): void {
+    setSearchParams({ tab: value }, { replace: true, preventScrollReset: true });
+  }
   async function confirm(): Promise<void> {
     try {
       if (confirmAction === 'archive') await action.mutateAsync(projectUuid);
@@ -195,14 +243,33 @@ export function ProjectDetailsRoute() {
     }
   }
   return <section aria-labelledby="project-detail-title" className="space-y-6">
-    <PageHeader className="items-start"><div className="space-y-2"><Link className="text-sm text-primary hover:underline" to="/projects">Projects</Link><h1 className="text-2xl font-semibold tracking-tight" id="project-detail-title">{project.name}</h1><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{project.description || 'No description provided.'}</p></div><div className="flex flex-wrap gap-2">{canEdit ? <Button asChild variant="outline"><Link to="?editor=edit">Edit project</Link></Button> : null}{canArchive || canDelete ? <DropdownMenu><DropdownMenuTrigger asChild><Button aria-label="More project actions" size="icon" variant="outline"><MoreHorizontal aria-hidden="true" className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canArchive ? <DropdownMenuItem onSelect={() => setConfirmAction('archive')}><Archive aria-hidden="true" />Archive project</DropdownMenuItem> : null}{canDelete ? <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirmAction('remove')}><Trash2 aria-hidden="true" />Delete project</DropdownMenuItem> : null}</DropdownMenuContent></DropdownMenu> : null}</div></PageHeader>
+    <PageHeader className="items-start"><div className="space-y-2"><Link className="text-sm text-primary hover:underline" to="/projects">Projects</Link><h1 className="text-2xl font-semibold tracking-tight" id="project-detail-title">{project.name}</h1><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{project.description || 'No description provided.'}</p></div><div className="flex flex-wrap gap-2">{canEdit ? <Button asChild variant="outline"><Link to={`?tab=${tab}&editor=edit`}>Edit project</Link></Button> : null}{canArchive || canDelete ? <DropdownMenu><DropdownMenuTrigger asChild><Button aria-label="More project actions" size="icon" variant="outline"><MoreHorizontal aria-hidden="true" className="size-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canArchive ? <DropdownMenuItem onSelect={() => setConfirmAction('archive')}><Archive aria-hidden="true" />Archive project</DropdownMenuItem> : null}{canDelete ? <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setConfirmAction('remove')}><Trash2 aria-hidden="true" />Delete project</DropdownMenuItem> : null}</DropdownMenuContent></DropdownMenu> : null}</div></PageHeader>
     {(action.isError || remove.isError) ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{errorMessage(action.error ?? remove.error)}</p> : null}
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]"><Card><CardHeader><CardTitle>Project overview</CardTitle><CardDescription>Status, ownership and key dates.</CardDescription></CardHeader><CardContent className="grid gap-5 sm:grid-cols-2"><Detail label="Status" value={<WorkStatusBadge status={project.status} />} /><Detail label="Priority" value={project.priority} /><Detail label="Owner" value={project.owner?.name ?? 'Not listed'} /><Detail label="Members" value={membersQuery.data?.meta.total ?? project.members_count ?? 'Not available'} /><Detail label="Start date" value={project.start_date ?? 'Not set'} /><Detail label="Due date" value={project.due_date ?? 'Not set'} /></CardContent></Card><Card><CardHeader><CardTitle>Project teams</CardTitle><CardDescription>Teams working on this project.</CardDescription></CardHeader><CardContent className="space-y-3">{!hasPermission(user, 'teams.view') ? <p className="text-sm text-muted-foreground">Your account cannot view allocated team details.</p> : teamsQuery.isPending ? <LoadingState label="Loading project teams" /> : teamsQuery.isError ? <p className="text-sm text-muted-foreground">{errorMessage(teamsQuery.error)}</p> : teamsQuery.data?.data.length ? teamsQuery.data.data.map((team) => <div className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm" key={team.uuid}><Link className="min-w-0 hover:text-primary" to={`/teams/${team.uuid}`}><span className="block truncate font-medium">{team.name}</span><span className="mt-1 block text-muted-foreground">{team.leader?.name ?? 'No team lead listed'}</span></Link>{canAllocateTeams ? <ConfirmRemoveButton disabled={teamMutation.isPending} title={`Remove ${team.name} from this project?`} onRemove={() => teamMutation.mutateAsync({ teamUuid: team.uuid, remove: true })} /> : null}</div>) : <p className="text-sm text-muted-foreground">No teams are allocated to this project.</p>}{canAllocateTeams ? <><Button variant="outline" onClick={() => { teamMutation.reset(); selectCandidateTeam(null); setAllocationOpen(true); }}>Add team</Button>{allocationOpen && <FormDialog title="Allocate team" description="Choose a team to allocate to this project." pending={teamMutation.isPending} onClose={() => setAllocationOpen(false)}><form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (candidateTeam) teamMutation.mutate({ teamUuid: candidateTeam.uuid }, { onSuccess: () => { selectCandidateTeam(null); setAllocationOpen(false); } }); }}><ProjectTeamAllocationPicker allocatedTeamUuids={(teamsQuery.data?.data ?? []).map((team) => team.uuid)} enabled={canAllocateTeams} onSelect={selectCandidateTeam} selectedTeam={candidateTeam} />{teamMutation.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(teamMutation.error)}</p>}<FormDialogActions pending={teamMutation.isPending} submitDisabled={!candidateTeam} submitLabel="Allocate team" /></form></FormDialog>}</> : null}{teamMutation.isError ? <p className="text-sm text-destructive" role="alert">{errorMessage(teamMutation.error)}</p> : null}</CardContent></Card></div>
+    <Tabs onValueChange={changeTab} value={tab}>
+      <div className="overflow-x-auto"><TabsList aria-label="Project sections" className="justify-start">{tabs.map(({ value, label }) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}</TabsList></div>
+      <TabsContent value="overview"><div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
+        <Card><CardHeader><CardTitle>Project overview</CardTitle><CardDescription>Status, ownership and key dates.</CardDescription></CardHeader><CardContent className="grid gap-5 sm:grid-cols-2"><Detail label="Status" value={<WorkStatusBadge status={project.status} />} /><Detail label="Priority" value={project.priority} /><Detail label="Owner" value={project.owner?.name ?? 'Not listed'} /><Detail label="Members" value={membersQuery.data?.meta.total ?? project.members_count ?? 'Not available'} /><Detail label="Start date" value={project.start_date ?? 'Not set'} /><Detail label="Due date" value={project.due_date ?? 'Not set'} /></CardContent></Card>
+        <div className="grid gap-4">
+          {project.progress && <Card><CardHeader><CardTitle>Progress</CardTitle><CardDescription>Cancelled tasks are not counted.</CardDescription></CardHeader><CardContent className="space-y-4">
+            <ProjectProgress label="Project progress" progress={project.progress} />
+            <dl className="grid grid-cols-3 gap-2 text-center">{([['Done', project.progress.done], ['Open', project.progress.open], ['Overdue', project.progress.overdue]] as const).map(([label, count]) => <div className="rounded-lg border p-2" key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className={cn('text-lg font-semibold tabular-nums', label === 'Overdue' && count > 0 && 'text-destructive')}>{count}</dd></div>)}</dl>
+          </CardContent></Card>}
+          <NextMilestones projectUuid={projectUuid} today={today} />
+        </div>
+      </div></TabsContent>
+      {canViewTasks && <TabsContent value="tasks"><TasksView key={projectUuid} project={{ uuid: projectUuid, name: project.name }} user={user} /></TabsContent>}
+      <TabsContent value="milestones"><ProjectMilestones key={projectUuid} canManage={canEdit} projectUuid={projectUuid} today={today} /></TabsContent>
+      {canViewTasks && <TabsContent value="files"><ProjectFiles key={projectUuid} projectUuid={projectUuid} /></TabsContent>}
+      <TabsContent value="team"><div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
     <Card><CardHeader><CardTitle>Project members</CardTitle><CardDescription>People on this project and what they can do here.</CardDescription></CardHeader><CardContent>{membersQuery.isPending ? <LoadingState label="Loading project members" /> : membersQuery.isError ? <ErrorState description={errorMessage(membersQuery.error)} onRetry={() => void membersQuery.refetch()} title="Members could not be loaded" /> : <><ul className="divide-y">{membersQuery.data?.data.map((member) => {
       const isProjectOwner = member.user.id === project.owner?.id;
       const assignableRoles = actorRole === 'owner' ? ['lead', 'member', 'viewer'] as const : ['member', 'viewer'] as const;
       return <li className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm" key={member.id}><span className="font-medium">{member.user.name}<span className="ml-2 font-normal text-muted-foreground">{member.user.email}</span></span><div className="flex items-center gap-2"><span className="capitalize text-muted-foreground">{member.role}</span>{canManageMembers && !isProjectOwner ? <><ChoiceSelect aria-label={`Change ${member.user.name} project role`} className="h-9" onValueChange={(nextValue) => void memberMutation.mutateAsync({ memberId: member.id, role: nextValue as 'lead' | 'member' | 'viewer' })} value={member.role}>{assignableRoles.map((role) => <ChoiceOption key={role} value={role}>{capitalize(role)}</ChoiceOption>)}</ChoiceSelect><ConfirmRemoveButton disabled={memberMutation.isPending} title={`Remove ${member.user.name} from this project?`} onRemove={() => memberMutation.mutateAsync({ memberId: member.id, remove: true })} /></> : null}</div></li>;
     })}</ul>{membersQuery.data?.meta ? <Pagination currentPage={membersQuery.data.meta.current_page} onPageChange={setMembersPage} totalPages={membersQuery.data.meta.last_page} /> : null}{canManageMembers && hasPermission(user, 'users.view_directory') ? <><Button variant="outline" onClick={() => { addMember.reset(); setCandidateUser(null); setMemberDialogOpen(true); }}>Invite member</Button>{memberDialogOpen && <FormDialog title="Invite member" description="Choose a person and their workspace role." pending={addMember.isPending} onClose={() => setMemberDialogOpen(false)}><form className="mt-5 space-y-2 border-t pt-5" onSubmit={(event) => { event.preventDefault(); if (candidateUser) void addMember.mutateAsync({ user_id: candidateUser.id, role: candidateRole }).then(() => { setCandidateUser(null); setMemberDialogOpen(false); }).catch(() => {}); }}><div className="flex flex-wrap items-end gap-2"><div className="min-w-48 flex-1"><DirectoryUserPicker ariaLabel="Select a person to add" enabled={canManageMembers} excludeIds={(membersQuery.data?.data ?? []).map((member) => member.user.id)} onSelect={setCandidateUser} selectedId={candidateUser ? String(candidateUser.id) : ''} selectedUser={candidateUser} /></div><label className="text-sm"><span className="sr-only">New project role</span><ChoiceSelect aria-label="New project role" onValueChange={(nextValue) => setCandidateRole(nextValue as 'lead' | 'member' | 'viewer')} value={candidateRole}><ChoiceOption value="member">Member</ChoiceOption><ChoiceOption value="viewer">Viewer</ChoiceOption>{actorRole === 'owner' ? <ChoiceOption value="lead">Lead</ChoiceOption> : null}</ChoiceSelect></label></div>{addMember.isError && <p className="text-sm text-destructive" role="alert">{errorMessage(addMember.error)}</p>}<FormDialogActions pending={addMember.isPending} submitDisabled={!candidateUser} submitLabel="Add member" /></form></FormDialog>}</> : null}{canManageMembers && !hasPermission(user, 'users.view_directory') ? <p className="mt-4 text-sm text-muted-foreground">The people directory permission is required to choose a member.</p> : null}{addMember.isError || memberMutation.isError ? <p className="mt-3 text-sm text-destructive" role="alert">{errorMessage(addMember.error ?? memberMutation.error)}</p> : null}</>}</CardContent></Card>
+    <Card><CardHeader><CardTitle>Project teams</CardTitle><CardDescription>Teams working on this project.</CardDescription></CardHeader><CardContent className="space-y-3">{!hasPermission(user, 'teams.view') ? <p className="text-sm text-muted-foreground">Your account cannot view allocated team details.</p> : teamsQuery.isPending ? <LoadingState label="Loading project teams" /> : teamsQuery.isError ? <p className="text-sm text-muted-foreground">{errorMessage(teamsQuery.error)}</p> : teamsQuery.data?.data.length ? teamsQuery.data.data.map((team) => <div className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm" key={team.uuid}><Link className="min-w-0 hover:text-primary" to={`/teams/${team.uuid}`}><span className="block truncate font-medium">{team.name}</span><span className="mt-1 block text-muted-foreground">{team.leader?.name ?? 'No team lead listed'}</span></Link>{canAllocateTeams ? <ConfirmRemoveButton disabled={teamMutation.isPending} title={`Remove ${team.name} from this project?`} onRemove={() => teamMutation.mutateAsync({ teamUuid: team.uuid, remove: true })} /> : null}</div>) : <p className="text-sm text-muted-foreground">No teams are allocated to this project.</p>}{canAllocateTeams ? <><Button variant="outline" onClick={() => { teamMutation.reset(); selectCandidateTeam(null); setAllocationOpen(true); }}>Add team</Button>{allocationOpen && <FormDialog title="Allocate team" description="Choose a team to allocate to this project." pending={teamMutation.isPending} onClose={() => setAllocationOpen(false)}><form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (candidateTeam) teamMutation.mutate({ teamUuid: candidateTeam.uuid }, { onSuccess: () => { selectCandidateTeam(null); setAllocationOpen(false); } }); }}><ProjectTeamAllocationPicker allocatedTeamUuids={(teamsQuery.data?.data ?? []).map((team) => team.uuid)} enabled={canAllocateTeams} onSelect={selectCandidateTeam} selectedTeam={candidateTeam} />{teamMutation.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(teamMutation.error)}</p>}<FormDialogActions pending={teamMutation.isPending} submitDisabled={!candidateTeam} submitLabel="Allocate team" /></form></FormDialog>}</> : null}{teamMutation.isError ? <p className="text-sm text-destructive" role="alert">{errorMessage(teamMutation.error)}</p> : null}</CardContent></Card>
+      </div></TabsContent>
+      <TabsContent value="activity"><ProjectActivity key={projectUuid} projectUuid={projectUuid} /></TabsContent>
+    </Tabs>
     <AlertDialog onOpenChange={(open) => { if (!open && !action.isPending && !remove.isPending) setConfirmAction(null); }} open={Boolean(confirmAction)}>
       <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle>{confirmAction === 'archive' ? 'Archive this project?' : 'Delete this project?'}</AlertDialogTitle><AlertDialogDescription>{confirmAction === 'archive' ? 'The project status will change to archived and its data will remain available.' : 'The project will be soft-deleted and disappear from normal project access.'}</AlertDialogDescription></AlertDialogHeader>

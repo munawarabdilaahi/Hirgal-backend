@@ -10,6 +10,8 @@ export const projectKeys = {
   members: (uuid: string, page = 1) => [...projectKeys.all, 'members', uuid, page] as const,
   teams: (uuid: string) => [...projectKeys.all, 'teams', uuid] as const,
   milestones: (uuid: string) => [...projectKeys.all, 'milestones', uuid] as const,
+  files: (uuid: string, page: number) => [...projectKeys.all, 'files', uuid, page] as const,
+  activity: (uuid: string, page: number) => [...projectKeys.all, 'activity', uuid, page] as const,
 };
 
 export function useProjects(filters: ProjectFilters, enabled = true) {
