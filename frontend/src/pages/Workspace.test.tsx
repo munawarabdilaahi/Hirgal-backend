@@ -117,6 +117,35 @@ describe('session workspace appointments and habits', () => {
 });
 
 describe('session workspace task actions', () => {
+  it('posts a plain-text comment in the open task discussion', async () => {
+    window.history.replaceState(null, '', '/tasks?task=discussion-task');
+    const task = { uuid: 'discussion-task', title: 'Draft report', project: null, assignees: [], status: 'todo', priority: 'medium' };
+    const comment = { id: 1, author_name: 'Amina Hassan', body: 'How is the draft coming along?', created_at: '2026-12-30T10:00:00Z' };
+    let posted = false;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
+      data: path === '/tasks/discussion-task' ? { data: task } : {
+        data: path === '/tasks/discussion-task/comments' && posted ? [comment] : [],
+        meta: { current_page: 1, last_page: 1, total: 0, per_page: 15 },
+      },
+    }));
+    const post = vi.spyOn(apiClient, 'post').mockImplementation(async () => {
+      posted = true;
+      return { data: { data: comment } };
+    });
+
+    render(<AppProviders><Workspace user={user} frontendUrl="https://legacy.example" /></AppProviders>);
+
+    expect(await screen.findByRole('heading', { name: 'Discussion' })).toBeInTheDocument();
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Add a comment' }), {
+      target: { value: comment.body },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Post comment' }));
+
+    expect(await screen.findByText(comment.body)).toBeInTheDocument();
+    expect(post).toHaveBeenCalledWith('/tasks/discussion-task/comments', { body: comment.body });
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveValue('');
+  });
+
   it('keeps the same Add task button and creation wizard in list and board views', async () => {
     window.history.replaceState(null, '', '/tasks');
     vi.spyOn(apiClient, 'get').mockResolvedValue({
@@ -144,7 +173,7 @@ describe('session workspace task actions', () => {
     let created = false;
     const get = vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
       data: path === '/tasks/private-work' ? { data: task } :
-        { data: created ? [task] : [], meta: { current_page: 1, last_page: 1, total: Number(created), per_page: 15 } },
+        { data: created && path !== '/tasks/private-work/comments' ? [task] : [], meta: { current_page: 1, last_page: 1, total: Number(created), per_page: 15 } },
     }));
     const post = vi.spyOn(apiClient, 'post').mockImplementation(async () => {
       created = true;
@@ -163,7 +192,7 @@ describe('session workspace task actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Private work' }));
     expect(await screen.findByRole('dialog', { name: 'Private work' })).toBeInTheDocument();
     expect(screen.getByText('Owner only')).toBeInTheDocument();
-    expect(get.mock.calls.every(([path]) => path === '/tasks' || path === '/tasks/private-work' || path === '/notifications/unread-count')).toBe(true);
+    expect(get.mock.calls.every(([path]) => path === '/tasks' || path === '/tasks/private-work' || path === '/tasks/private-work/comments' || path === '/notifications/unread-count')).toBe(true);
   });
 
   it('opens task details in a dialog and restores focus when it closes', async () => {
