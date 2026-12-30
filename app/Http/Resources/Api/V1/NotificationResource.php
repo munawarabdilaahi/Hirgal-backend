@@ -8,6 +8,7 @@ use App\Notifications\TaskCommentNotification;
 use App\Notifications\TaskNotification;
 use App\Notifications\TaskReminder;
 use App\Notifications\WelcomeNotification;
+use App\Notifications\WorkspaceTrialEnding;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Notifications\DatabaseNotification;
@@ -26,6 +27,7 @@ class NotificationResource extends JsonResource
      */
     private const TYPE_DATA_ALLOWLIST = [
         WelcomeNotification::class => ['event', 'title', 'message'],
+        WorkspaceTrialEnding::class => ['event', 'title', 'message'],
         TaskReminder::class => ['event', 'title', 'task_uuid'],
         AppointmentNotification::class => [
             'event',
