@@ -60,7 +60,7 @@ function WorkspaceRoutes({ session }: { session: { user: ApiUser; frontendUrl: s
   const { pathname } = useLocation();
   const queryClient = useQueryClient();
   return (
-    <AppShell breadcrumb={workspaceBreadcrumb(pathname)} session={session} wide={pathname === '/tasks' || pathname === '/my-work'}>
+    <AppShell breadcrumb={workspaceBreadcrumb(pathname)} session={session} narrow={pathname === '/profile'}>
       <Routes>
         <Route path="/dashboard" element={<Dashboard user={session.user} />} />
         <Route path="/profile" element={<AccountSettingsPage user={session.user} onUserChanged={(user) => queryClient.setQueryData(authQueryKey, user)} />} />

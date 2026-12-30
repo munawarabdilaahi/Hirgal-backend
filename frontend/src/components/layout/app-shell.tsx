@@ -238,14 +238,14 @@ interface AppShellProps {
   children: React.ReactNode;
   breadcrumb: string;
   session?: WorkspaceSession;
-  wide?: boolean;
+  narrow?: boolean;
 }
 
 const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_WIDTH = 360;
 const SIDEBAR_RESIZE_STEP = 16;
 
-function AppShell({ breadcrumb, children, session, wide = false }: AppShellProps) {
+function AppShell({ breadcrumb, children, session, narrow = false }: AppShellProps) {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [desktopNavigationOpen, setDesktopNavigationOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(256);
@@ -362,7 +362,7 @@ function AppShell({ breadcrumb, children, session, wide = false }: AppShellProps
           </div>
         </header>
         <main className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <Container size={wide ? 'wide' : 'default'} className={cn('px-0 sm:px-0 lg:px-0', !wide && 'max-w-[69rem]')}>{children}</Container>
+          <Container size={narrow ? 'default' : 'wide'} className={cn('px-0 sm:px-0 lg:px-0', narrow && 'max-w-[69rem]')}>{children}</Container>
         </main>
       </div>
     </div>
