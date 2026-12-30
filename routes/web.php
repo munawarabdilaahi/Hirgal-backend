@@ -17,7 +17,7 @@ Route::get('/', function () {
         return redirect()->route('dashboard');
     }
 
-    return redirect()->route('login');
+    return view('welcome');
 });
 
 Route::middleware(HandleInertiaRequests::class)->group(function (): void {
