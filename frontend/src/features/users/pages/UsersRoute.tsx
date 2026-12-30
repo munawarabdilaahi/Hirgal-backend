@@ -62,7 +62,7 @@ function requestErrorMessage(error: unknown): string {
     }
 
     if (status === 422) {
-      return 'The API rejected one of these filters. Clear the filters and try again.';
+      return 'One of these filters is not valid. Clear the filters and try again.';
     }
 
     if (status === 500) {
@@ -305,8 +305,7 @@ function AdministrativeUserList() {
           Users &amp; access
         </h1>
         <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-          Review global account status and roles. Administrative data is available only to accounts
-          with the backend-provided <code>users.view</code> permission.
+          Manage who can sign in and what each person can do.
         </p>
         </div>
         <UserCreationActions canCreate={hasPermission(user, 'users.create')} canInvite={hasPermission(user, 'users.invite')} />

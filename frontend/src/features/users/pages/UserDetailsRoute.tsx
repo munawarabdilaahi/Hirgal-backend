@@ -253,7 +253,7 @@ export function UserDetailsRoute() {
           <CardHeader>
             <CardTitle>Account details</CardTitle>
             <CardDescription>
-              Global role and account fields returned by the administrative user resource.
+              Role, contact details and account status.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -317,8 +317,8 @@ export function UserDetailsRoute() {
                   System administrator account
                 </p>
                 <p className="mt-1">
-                  The backend protects the last active System Admin from being suspended. It also
-                  restricts System Admin account changes to another System Admin.
+                  Only another System Admin can change this account, and the last active System
+                  Admin cannot be suspended.
                 </p>
               </div>
             ) : null}
@@ -446,7 +446,7 @@ function AccountActionConfirmation({
         </AlertDialogHeader>
         {isDeactivation && isSystemAdminTarget ? (
           <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-            The backend will reject this operation if it would suspend the last active System Admin.
+            The last active System Admin cannot be suspended.
           </p>
         ) : null}
         {error ? (
