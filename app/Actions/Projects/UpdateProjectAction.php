@@ -4,6 +4,7 @@ namespace App\Actions\Projects;
 
 use App\Enums\ProjectStatus;
 use App\Models\Project;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -33,7 +34,14 @@ class UpdateProjectAction
                     : null;
             }
 
+            $oldStatus = $project->status;
             $project->update($updates);
+
+            if ($project->status !== $oldStatus) {
+                app(ActivityLogger::class)->recordForProject($project, 'project.status_changed', $project, "Changed the project status to {$project->status->value}.");
+            } elseif ($project->wasChanged()) {
+                app(ActivityLogger::class)->recordForProject($project, 'project.updated', $project, 'Updated the project details.');
+            }
 
             return $project->fresh();
         });

@@ -3,6 +3,8 @@
 namespace App\Services\Audit;
 
 use App\Models\ActivityLog;
+use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,6 +50,20 @@ class ActivityLogService
             ->orderByDesc('id')
             ->paginate((int) ($filters['per_page'] ?? 15))
             ->withQueryString();
+    }
+
+    /**
+     * Timeline of one project; callers must have authorized access to it.
+     * Task and file entries are left out for actors who may not view tasks.
+     */
+    public function projectTimeline(User $actor, Project $project): LengthAwarePaginator
+    {
+        return ActivityLog::query()
+            ->with('user:id,name')
+            ->where('project_id', $project->id)
+            ->when($actor->cannot('viewAny', Task::class), fn (Builder $query) => $query->where('action', 'not like', 'task.%'))
+            ->orderByDesc('id')
+            ->paginate(20);
     }
 
     /**

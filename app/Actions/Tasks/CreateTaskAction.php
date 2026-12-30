@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
 use App\Services\Notification\NotificationService;
 use App\Services\Task\TaskService;
 use App\Support\TaskDescription;
@@ -94,6 +95,10 @@ class CreateTaskAction
             }
 
             $task->followers()->sync($data['followers'] ?? []);
+
+            if ($project !== null) {
+                app(ActivityLogger::class)->recordForProject($project, 'task.created', $task, "Created task \"{$task->title}\".", $actor);
+            }
 
             return $task->load([...TaskService::EAGER, 'followers.profile']);
         });

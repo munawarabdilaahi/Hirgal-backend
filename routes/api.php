@@ -222,6 +222,9 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{project}/teams/{team}', [ProjectTeamController::class, 'store'])->name('api.v1.projects.teams.store');
             Route::delete('/{project}/teams/{team}', [ProjectTeamController::class, 'destroy'])->name('api.v1.projects.teams.destroy');
 
+            // Timeline
+            Route::get('/{project}/activity', [ActivityLogController::class, 'project'])->name('api.v1.projects.activity.index');
+
             // Task creation nested under the project
             Route::post('/{project}/tasks', [TaskController::class, 'store'])->name('api.v1.projects.tasks.store');
         });

@@ -3,6 +3,7 @@
 namespace App\Actions\Projects;
 
 use App\Models\Project;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 
 class DeleteProjectAction
@@ -14,6 +15,7 @@ class DeleteProjectAction
     {
         return DB::transaction(function () use ($project): Project {
             $project->delete();
+            app(ActivityLogger::class)->recordForProject($project, 'project.deleted', $project, 'Deleted the project.');
 
             return $project;
         });

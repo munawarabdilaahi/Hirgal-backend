@@ -53,6 +53,26 @@ class ProjectWorkspaceTest extends TestCase
         $this->getJson('/api/v1/projects')->assertOk()->assertJsonPath('data.0.progress', $expected);
     }
 
+    public function test_project_activity_shows_what_changed_and_who_changed_it(): void
+    {
+        $elsewhere = Project::factory()->create(['owner_id' => $this->owner->id]);
+        Sanctum::actingAs($this->owner);
+        $uuid = $this->postJson("/api/v1/projects/{$this->project->uuid}/tasks", ['title' => 'Write brief'])->assertCreated()->json('data.uuid');
+        $this->putJson("/api/v1/tasks/{$uuid}", ['status' => 'in_progress'])->assertOk();
+        $this->putJson("/api/v1/projects/{$elsewhere->uuid}", ['name' => 'Hidden'])->assertOk();
+        $this->deleteJson("/api/v1/tasks/{$uuid}")->assertOk();
+
+        Sanctum::actingAs($this->member);
+        $this->getJson("/api/v1/projects/{$this->project->uuid}/activity")->assertOk()
+            ->assertJsonPath('data.*.description', [
+                'Deleted task "Write brief".',
+                'Moved task "Write brief" to in progress.',
+                'Created task "Write brief".',
+            ])
+            ->assertJsonPath('data.0.actor_name', $this->owner->name)
+            ->assertJsonMissingPath('data.0.ip_address');
+    }
+
     private function userWithRole(UserRole $role): User
     {
         $user = User::factory()->create(['timezone' => 'UTC']);
