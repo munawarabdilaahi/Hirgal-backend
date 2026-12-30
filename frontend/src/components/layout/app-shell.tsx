@@ -203,25 +203,6 @@ function Sidebar({ onNavigate, session }: SidebarProps) {
           );
         })}
       </nav>
-      {user ? (
-      <div className="p-3">
-        <div className="flex items-center gap-3 rounded-lg border border-border/70 p-3">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-xs font-semibold text-sidebar-active-foreground">
-            {user.name
-              .trim()
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((part) => part.charAt(0))
-              .join('')
-              .toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium">{user.name}</p>
-            <p className="truncate text-xs text-sidebar-muted">{user.email}</p>
-          </div>
-        </div>
-      </div>
-      ) : null}
     </div>
   );
 }
