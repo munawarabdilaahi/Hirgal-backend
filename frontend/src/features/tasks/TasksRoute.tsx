@@ -31,6 +31,7 @@ import { TaskAgenda, TaskSummary, type TaskListResponse, type TaskSchedule } fro
 import { TaskBoard } from './TaskBoard';
 import { NewTaskDialog } from './NewTaskDialog';
 import { TaskAssignmentsDialog } from './TaskAssignmentsDialog';
+import { TaskDiscussion } from './TaskDiscussion';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
 
 export const statuses = {
@@ -674,6 +675,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                     </ul>
                   )}
                 </div>
+                {detail.isSuccess && <TaskDiscussion key={task.uuid} taskUuid={task.uuid} />}
                 {!editor && !deleteOpen && update.isError && <p className="text-sm text-destructive" role="alert">{getSafeErrorMessage(update.error)}</p>}
                 {editor === 'edit' && task.capabilities?.update && (
                   <FormDialog title="Edit task" description="Update the task details and status." pending={update.isPending} onClose={closeEditor}>

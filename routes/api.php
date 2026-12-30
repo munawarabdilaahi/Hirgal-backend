@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\V1\Projects\ProjectController;
 use App\Http\Controllers\Api\V1\Projects\ProjectMemberController;
 use App\Http\Controllers\Api\V1\Projects\ProjectTeamController;
 use App\Http\Controllers\Api\V1\Tasks\TaskAssignmentController;
+use App\Http\Controllers\Api\V1\Tasks\TaskCommentController;
 use App\Http\Controllers\Api\V1\Tasks\TaskController;
 use App\Http\Controllers\Api\V1\Teams\TeamController;
 use App\Http\Controllers\Api\V1\Teams\TeamMemberController;
@@ -254,6 +255,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/', [TaskController::class, 'store'])->name('api.v1.tasks.store');
             Route::get('/assignees', [TaskAssignmentController::class, 'index'])->name('api.v1.tasks.assignees');
             Route::get('/{task}', [TaskController::class, 'show'])->name('api.v1.tasks.show');
+            Route::get('/{task}/comments', [TaskCommentController::class, 'index'])->name('api.v1.tasks.comments.index');
+            Route::post('/{task}/comments', [TaskCommentController::class, 'store'])->name('api.v1.tasks.comments.store');
             Route::put('/{task}', [TaskController::class, 'update'])->name('api.v1.tasks.update');
             Route::delete('/{task}', [TaskController::class, 'destroy'])->name('api.v1.tasks.destroy');
             Route::post('/{task}/assign', [TaskAssignmentController::class, 'store'])->name('api.v1.tasks.assign');
