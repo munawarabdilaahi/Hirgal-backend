@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Dashboard } from '@/features/auth/pages/DashboardRoute';
+import AccountSettingsPage from './AccountSettings';
 import { AppShell } from '@/components/layout/app-shell';
 import { workspaceBreadcrumb } from '@/components/layout/workspace-breadcrumb';
 import { AuthContext } from '@/features/auth/auth-context-state';
@@ -56,9 +58,12 @@ export default function Workspace({ user, frontendUrl }: { user: ApiUser; fronte
 
 function WorkspaceRoutes({ session }: { session: { user: ApiUser; frontendUrl: string; logout: () => void } }) {
   const { pathname } = useLocation();
+  const queryClient = useQueryClient();
   return (
     <AppShell breadcrumb={workspaceBreadcrumb(pathname)} session={session} wide={pathname === '/tasks' || pathname === '/my-work'}>
       <Routes>
+        <Route path="/dashboard" element={<Dashboard user={session.user} />} />
+        <Route path="/profile" element={<AccountSettingsPage user={session.user} onUserChanged={(user) => queryClient.setQueryData(authQueryKey, user)} />} />
         <Route path="/projects" element={<ProjectsRoute />} />
         <Route path="/projects/new" element={<ProjectFormRoute />} />
         <Route path="/projects/:projectUuid/edit" element={<ProjectFormRoute />} />
@@ -69,11 +74,11 @@ function WorkspaceRoutes({ session }: { session: { user: ApiUser; frontendUrl: s
         <Route path="/teams/:teamUuid" element={<TeamDetailsRoute />} />
         <Route path="/tasks" element={<TasksRoute />} />
         <Route path="/my-work" element={<TasksRoute assignedToMe />} />
-        <Route path="/appointments" element={<AppointmentsRoute />} />
-        <Route path="/habits" element={<HabitsRoute />} />
-        <Route path="/habits/new" element={<HabitFormRoute />} />
-        <Route path="/habits/:habitUuid/edit" element={<HabitFormRoute />} />
-        <Route path="/habits/:habitUuid" element={<HabitDetailsRoute />} />
+        <Route path="/appointments" element={<RequirePermission permission="appointments.view"><AppointmentsRoute /></RequirePermission>} />
+        <Route path="/habits" element={<RequirePermission permission="habits.manage"><HabitsRoute /></RequirePermission>} />
+        <Route path="/habits/new" element={<RequirePermission permission="habits.manage"><HabitFormRoute /></RequirePermission>} />
+        <Route path="/habits/:habitUuid/edit" element={<RequirePermission permission="habits.manage"><HabitFormRoute /></RequirePermission>} />
+        <Route path="/habits/:habitUuid" element={<RequirePermission permission="habits.manage"><HabitDetailsRoute /></RequirePermission>} />
         <Route path="/notifications" element={<NotificationsRoute />} />
         <Route path="/activity" element={<ActivityRoute />} />
         <Route path="/users" element={<RequireAnyPermission permissions={['users.view_directory', 'users.view']}><UsersRoute /></RequireAnyPermission>} />

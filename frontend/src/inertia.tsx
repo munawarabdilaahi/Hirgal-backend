@@ -8,7 +8,8 @@ const pages = import.meta.glob<{ default: React.ComponentType }>(['./pages/*.tsx
 
 void createInertiaApp({
   resolve: async (name) => {
-    const loadPage = pages[`./pages/${name}.tsx`];
+    const workspaceEntry = name === 'Dashboard' || name === 'AccountSettings' ? 'Workspace' : name;
+    const loadPage = pages[`./pages/${workspaceEntry}.tsx`];
     if (!loadPage) {
       throw new Error(`Unknown Inertia page: ${name}`);
     }

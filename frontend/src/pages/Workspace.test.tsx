@@ -24,6 +24,29 @@ afterEach(() => {
 });
 
 describe('session workspace appointments and habits', () => {
+  it('keeps the workspace shell mounted when navigating through the sidebar', async () => {
+    window.history.replaceState(null, '', '/dashboard');
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+    });
+
+    render(<AppProviders><Workspace user={{ ...user, permissions: ['appointments.view'] }}
+      frontendUrl="https://legacy.example" /></AppProviders>);
+
+    const sidebar = screen.getByRole('complementary');
+    const header = screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('header');
+    fireEvent.click(screen.getByRole('link', { name: 'Appointments' }));
+    expect(await screen.findByText('No appointments in this range.')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/appointments');
+    expect(screen.getByRole('complementary')).toBe(sidebar);
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('header')).toBe(header);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/dashboard'));
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('header')).toBe(header);
+  });
+
+
   it('opens the appointments calendar through the session workspace', async () => {
     window.history.replaceState(null, '', '/appointments');
     const get = vi.spyOn(apiClient, 'get').mockResolvedValue({

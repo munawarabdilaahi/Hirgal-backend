@@ -98,25 +98,25 @@ function UserMenu({ detail: passedDetail, name: demoName, session }: UserMenuPro
         ) : (
           <>
             <DropdownMenuItem asChild>
-              <Link reloadDocument={Boolean(session)} to="/profile?section=profile">
+              <Link to="/profile?section=profile">
                 <UserRound aria-hidden="true" />
                 Profile and account
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link reloadDocument={Boolean(session)} to="/profile?section=security">
+              <Link to="/profile?section=security">
                 <ShieldCheck aria-hidden="true" />
                 Password &amp; security
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link reloadDocument={Boolean(session)} to="/profile?section=notifications">
+              <Link to="/profile?section=notifications">
                 <Bell aria-hidden="true" />
                 Notifications
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <Link reloadDocument={Boolean(session)} to="/profile?section=preferences">
+              <Link to="/profile?section=preferences">
                 <Settings aria-hidden="true" />
                 Preferences
               </Link>
