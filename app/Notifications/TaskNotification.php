@@ -93,6 +93,7 @@ class TaskNotification extends Notification implements ShouldQueue
             'task_due_date_changed' => 'Task deadline updated',
             'task_status_changed' => 'Task status updated',
             'task_commented' => 'New task comment',
+            'task_comment_replied' => 'New task discussion reply',
             default => 'Task updated',
         };
 
@@ -106,6 +107,7 @@ class TaskNotification extends Notification implements ShouldQueue
             'task_completed' => "Task \"{$this->task->title}\" was marked as completed",
             'task_review_requested' => "Task \"{$this->task->title}\" is ready for review",
             'task_due_date_changed' => "The deadline for \"{$this->task->title}\" was updated",
+            'task_comment_replied' => "{$actorName} replied in the discussion for \"{$this->task->title}\"",
             'task_commented' => "{$actorName} commented on \"{$this->task->title}\"",
             'task_status_changed' => "Task \"{$this->task->title}\" status changed to {$this->task->status->value}",
             default => "Task \"{$this->task->title}\" was updated",
