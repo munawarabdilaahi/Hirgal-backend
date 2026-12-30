@@ -47,7 +47,7 @@ class ProjectController extends Controller
     public function store(StoreProjectRequest $request): JsonResponse
     {
         $project = $this->projectService->createProject($request->user(), $request->validated());
-        $project->loadCount('projectMembers as members_count');
+        $this->projectService->loadSummary($request->user(), $project);
 
         return ApiResponse::success(
             data: new ProjectResource($project),
@@ -65,7 +65,7 @@ class ProjectController extends Controller
 
         Gate::authorize('view', $project);
 
-        $project->loadCount('projectMembers as members_count');
+        $this->projectService->loadSummary($request->user(), $project);
 
         return ApiResponse::success(
             data: new ProjectResource($project),
@@ -81,7 +81,7 @@ class ProjectController extends Controller
         Gate::authorize('update', $project);
 
         $project = $this->projectService->updateProject($project, $request->validated());
-        $project->loadCount('projectMembers as members_count');
+        $this->projectService->loadSummary($request->user(), $project);
 
         return ApiResponse::success(
             data: new ProjectResource($project),
@@ -99,7 +99,7 @@ class ProjectController extends Controller
         Gate::authorize('archive', $project);
 
         $project = $this->projectService->archiveProject($project);
-        $project->loadCount('projectMembers as members_count');
+        $this->projectService->loadSummary($request->user(), $project);
 
         return ApiResponse::success(
             data: new ProjectResource($project),
@@ -117,7 +117,7 @@ class ProjectController extends Controller
         Gate::authorize('restore', $project);
 
         $project = $this->projectService->restoreProject($project);
-        $project->loadCount('projectMembers as members_count');
+        $this->projectService->loadSummary($request->user(), $project);
 
         return ApiResponse::success(
             data: new ProjectResource($project),

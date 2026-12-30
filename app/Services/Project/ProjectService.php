@@ -12,6 +12,7 @@ use App\Actions\Projects\UpdateProjectAction;
 use App\Actions\Projects\UpdateProjectMemberRoleAction;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\Task;
 use App\Models\User;
 use App\Policies\ProjectPolicy;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -41,7 +42,7 @@ class ProjectService
                 'owner:id,name,email,avatar_url,timezone',
                 'owner.profile:id,user_id,job_title,department',
             ])
-            ->withCount(['projectMembers as members_count']);
+            ->withCount($this->summaryCounts($actor));
 
         if (! $actor->isSystemAdmin()) {
             $query->where(function ($projectQuery) use ($actor): void {
@@ -71,6 +72,24 @@ class ProjectService
         $perPage = (int) ($filters['per_page'] ?? 15);
 
         return $query->orderBy($sortBy, $sortDirection)->paginate($perPage);
+    }
+
+    public function loadSummary(User $actor, Project $project): Project
+    {
+        return $project->loadCount($this->summaryCounts($actor));
+    }
+
+    /**
+     * Task progress is only counted for actors who may see tasks.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function summaryCounts(User $actor): array
+    {
+        return [
+            'projectMembers as members_count',
+            ...($actor->can('viewAny', Task::class) ? Task::progressCounts($actor) : []),
+        ];
     }
 
     /**
