@@ -15,7 +15,7 @@ import { TaskAssigneesField } from './TaskAssigneesField';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
 import { getApiValidationErrors, getSafeErrorMessage } from '@/features/auth/auth-validation';
 import { isCalendarDate } from '@/lib/calendar-date';
-import { cn } from '@/lib/utils';
+import { capitalize, cn } from '@/lib/utils';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiDirectoryUser } from '@/services/api/contracts';
 import { projectApi } from '@/services/api/projectApi';
@@ -227,7 +227,7 @@ function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, prio
               {Object.entries(statuses).map(([value, label]) => <ChoiceOption value={value} key={value}>{label}</ChoiceOption>)}
             </ChoiceSelect></Field>
             <Field label="Priority"><ChoiceSelect aria-label="Priority" value={details.priority} onValueChange={(priority) => patch({ priority })}>
-              {priorities.map((priority) => <ChoiceOption className="capitalize" value={priority} key={priority}>{priority}</ChoiceOption>)}
+              {priorities.map((priority) => <ChoiceOption value={priority} key={priority}>{capitalize(priority)}</ChoiceOption>)}
             </ChoiceSelect></Field>
           </div>
           <div className="grid gap-1.5">

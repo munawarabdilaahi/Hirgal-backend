@@ -9,6 +9,7 @@ import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/primitives';
 import { WorkStatusBadge } from '@/components/ui/work-status-badge';
+import { capitalize } from '@/lib/utils';
 import { formatZonedTime } from '@/lib/zoned-time';
 import { useDebouncedValue } from '@/features/users/use-debounced-value';
 import { useRef, useState, type FormEvent } from 'react';
@@ -311,7 +312,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
               Priority
               <ChoiceSelect aria-label="Filter by priority" value={priority} onValueChange={(value) => { setPriority(value); setPage(1); }}>
                 <ChoiceOption value="">All priorities</ChoiceOption>
-                {priorities.map((value) => <ChoiceOption className="capitalize" key={value} value={value}>{value}</ChoiceOption>)}
+                {priorities.map((value) => <ChoiceOption key={value} value={value}>{capitalize(value)}</ChoiceOption>)}
               </ChoiceSelect>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
@@ -348,7 +349,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
           </ChoiceSelect>
           <ChoiceSelect aria-label="Filter by priority" value={priority} onValueChange={(nextValue) => { setPriority(nextValue); setPage(1); }}>
             <ChoiceOption value="">All priorities</ChoiceOption>
-            {priorities.map((value) => <ChoiceOption className="capitalize" key={value} value={value}>{value}</ChoiceOption>)}
+            {priorities.map((value) => <ChoiceOption key={value} value={value}>{capitalize(value)}</ChoiceOption>)}
           </ChoiceSelect>
           <ChoiceSelect aria-label="Sort tasks" className="@min-[17rem]:col-span-2 @min-[43rem]:col-span-1" value={sort} onValueChange={(nextValue) => { setSort(nextValue); setPage(1); }}>
             <ChoiceOption value="created_at:desc">Newest first</ChoiceOption>
@@ -737,7 +738,7 @@ function TaskPrioritySelect({ value = 'medium' }: { value?: string | undefined }
   return <label className="grid gap-2 text-sm font-medium">
     Priority
     <ChoiceSelect name="priority" aria-label="Priority" defaultValue={value}>
-      {priorities.map((priority) => <ChoiceOption className="capitalize" key={priority} value={priority}>{priority}</ChoiceOption>)}
+      {priorities.map((priority) => <ChoiceOption key={priority} value={priority}>{capitalize(priority)}</ChoiceOption>)}
     </ChoiceSelect>
   </label>;
 }

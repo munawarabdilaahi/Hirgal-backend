@@ -292,7 +292,7 @@ describe('session workspace task actions', () => {
 
     render(<AppProviders><Workspace user={user} frontendUrl="https://legacy.example" /></AppProviders>);
     fireEvent.change(await screen.findByRole('textbox', { name: 'Search tasks' }), { target: { value: 'release' } });
-    await chooseOption(screen.getByRole('combobox', { name: 'Filter by priority' }), 'high');
+    await chooseOption(screen.getByRole('combobox', { name: 'Filter by priority' }), 'High');
     await chooseOption(screen.getByRole('combobox', { name: 'Sort tasks' }), 'Title A–Z');
 
     await waitFor(() => expect(get).toHaveBeenCalledWith('/tasks', {
