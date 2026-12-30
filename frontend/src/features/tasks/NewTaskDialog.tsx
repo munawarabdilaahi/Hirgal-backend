@@ -11,8 +11,10 @@ import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog';
 import { useMarkFormDirty } from '@/components/ui/form-dirty-context';
 import { Input } from '@/components/ui/input';
 import { SearchInput } from '@/components/ui/search-input';
+import { invalidateTaskData } from './task-queries';
 import { TaskAssigneesField } from './TaskAssigneesField';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
+import { useProjectMilestones } from '@/features/projects/project-queries';
 import { getApiValidationErrors, getSafeErrorMessage } from '@/features/auth/auth-validation';
 import { isCalendarDate } from '@/lib/calendar-date';
 import { capitalize, cn } from '@/lib/utils';
@@ -24,18 +26,20 @@ import { taskApi } from '@/services/api/taskApi';
 const steps = ['Details', 'Context', 'Review'] as const;
 const contexts = { project: 'Project', department: 'Department', other: 'Other' };
 const initial = {
-  title: '', description: '', context: 'project' as keyof typeof contexts, department: '',
+  title: '', description: '', context: 'project' as keyof typeof contexts, department: '', milestone: '',
   status: 'todo', priority: 'medium', start_date: '', due_date: '', remind_on: '', tags: [] as string[],
   assignees: [] as ApiDirectoryUser[], followers: [] as ApiDirectoryUser[],
 };
 
-export function NewTaskDialog({ actorId, canViewProjects, canAssign, statuses, priorities, initialProjectUuid, onClose }: {
+export function NewTaskDialog({ actorId, canViewProjects, canAssign, statuses, priorities, initialProjectUuid, initialProjectName, initialMilestoneUuid, onClose }: {
   actorId: number;
   canViewProjects: boolean;
   canAssign: boolean;
   statuses: Record<string, string>;
   priorities: readonly string[];
   initialProjectUuid?: string | undefined;
+  initialProjectName?: string | undefined;
+  initialMilestoneUuid?: string | undefined;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -43,6 +47,7 @@ export function NewTaskDialog({ actorId, canViewProjects, canAssign, statuses, p
     mutationFn: ({ project, details }: { project: string | null; details: typeof initial }) => apiClient.post(project ? `/projects/${project}/tasks` : '/tasks', {
       ...details,
       department: details.department || null,
+      milestone: project && details.milestone ? details.milestone : undefined,
       description: details.description.trim() || null,
       description_is_rich_text: true,
       start_date: details.start_date || null,
@@ -53,7 +58,7 @@ export function NewTaskDialog({ actorId, canViewProjects, canAssign, statuses, p
     }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        invalidateTaskData(queryClient),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
       toast.success('Task created.');
@@ -64,28 +69,30 @@ export function NewTaskDialog({ actorId, canViewProjects, canAssign, statuses, p
   return (
     <FormDialog title="Create task" description="Add details, choose who’s involved, and review your task." wide pending={create.isPending} onClose={onClose}>
       <TaskCreationSteps actorId={actorId} canViewProjects={canViewProjects} canAssign={canAssign}
-        statuses={statuses} priorities={priorities} initialProjectUuid={initialProjectUuid} pending={create.isPending}
+        statuses={statuses} priorities={priorities} initialProjectUuid={initialProjectUuid} initialProjectName={initialProjectName} initialMilestoneUuid={initialMilestoneUuid} pending={create.isPending}
         error={create.isError ? Object.values(getApiValidationErrors(create.error)).join(' ') || getSafeErrorMessage(create.error) : null}
         onSubmit={(project, details) => create.mutate({ project, details })} />
     </FormDialog>
   );
 }
 
-function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, priorities, initialProjectUuid, pending, error, onSubmit }: {
+function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, priorities, initialProjectUuid, initialProjectName, initialMilestoneUuid, pending, error, onSubmit }: {
   actorId: number;
   canViewProjects: boolean;
   canAssign: boolean;
   statuses: Record<string, string>;
   priorities: readonly string[];
   initialProjectUuid?: string | undefined;
+  initialProjectName?: string | undefined;
+  initialMilestoneUuid?: string | undefined;
   pending: boolean;
   error: string | null;
   onSubmit: (project: string | null, details: typeof initial) => void;
 }) {
   const [step, setStep] = useState(0);
-  const [details, setDetails] = useState(() => ({ ...initial, context: canViewProjects ? initial.context : 'other' as const }));
+  const [details, setDetails] = useState(() => ({ ...initial, context: canViewProjects ? initial.context : 'other' as const, milestone: initialMilestoneUuid ?? '' }));
   const [project, setProject] = useState<{ uuid: string; name: string } | null>(() => (
-    initialProjectUuid ? { uuid: initialProjectUuid, name: '' } : null
+    initialProjectUuid ? { uuid: initialProjectUuid, name: initialProjectName ?? '' } : null
   ));
   const [projectSearch, setProjectSearch] = useState('');
   const [tag, setTag] = useState('');
@@ -122,6 +129,7 @@ function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, prio
     enabled: canAssign,
   });
   const members = roster.data ?? [];
+  const milestones = useProjectMilestones(project?.uuid ?? '');
   const departments = [...new Set(members.flatMap(({ department }) => department ? [department] : []))].sort();
   const eligible = details.context === 'department' ? members.filter(({ department }) => department === details.department) : members;
 
@@ -285,7 +293,7 @@ function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, prio
                 const prev = project;
                 setProject(nextProject);
                 if (prev && nextProject?.uuid !== prev.uuid) {
-                  patch({ department: '', assignees: [], followers: [] });
+                  patch({ milestone: '', department: '', assignees: [], followers: [] });
                 }
               }}>
                 <ChoiceOption value="">Choose a project</ChoiceOption>
@@ -311,6 +319,14 @@ function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, prio
               {roster.isSuccess && departments.length === 0 && <p className="text-xs text-muted-foreground">This project has no department members.</p>}
             </Field>
           )}
+          {project && !!milestones.data?.length && (
+            <Field label="Milestone (optional)">
+              <ChoiceSelect aria-label="Milestone" value={details.milestone} onValueChange={(milestone) => patch({ milestone })}>
+                <ChoiceOption value="">No milestone</ChoiceOption>
+                {milestones.data.map((item) => <ChoiceOption key={item.uuid} value={item.uuid}>{item.title}</ChoiceOption>)}
+              </ChoiceSelect>
+            </Field>
+          )}
           {project && canAssign && (
             <div className="grid gap-1.5">
               <span className="text-sm font-medium">Assigned to</span>
@@ -331,6 +347,7 @@ function TaskCreationSteps({ actorId, canViewProjects, canAssign, statuses, prio
         <dl className="grid gap-3 rounded-lg border bg-muted/25 p-4 text-sm sm:grid-cols-2">
           {Object.entries({
             'Task name': details.title, Context: [contexts[details.context], project?.name, details.department].filter(Boolean).join(' · '),
+            ...(details.milestone ? { Milestone: milestones.data?.find(({ uuid }) => uuid === details.milestone)?.title ?? '' } : {}),
             Status: statuses[details.status], Priority: details.priority, 'Start date': details.start_date, 'End date': details.due_date,
             'Remind me date': details.remind_on, 'Assigned to': details.assignees.map(({ name }) => name).join(', '),
             'Followed by': details.followers.map(({ name }) => name).join(', '), Tags: details.tags.join(', '),

@@ -12,6 +12,7 @@ import { getSafeErrorMessage } from '@/features/auth/auth-validation';
 import { cn, getInitials } from '@/lib/utils';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiPaginatedResponse } from '@/services/api/contracts';
+import { invalidateTaskData } from './task-queries';
 import type { QueryParams } from './TaskAgenda';
 import type { Task } from './TasksRoute';
 
@@ -42,7 +43,7 @@ export function TaskBoard({ actorId, params, statuses, today, onOpenTask }: Task
     mutationFn: ({ task, status }: { task: Task; status: Status; restoreFocus: boolean }) =>
       apiClient.put(`/tasks/${task.uuid}`, { status }),
     onSuccess: async (_, { task, status, restoreFocus }) => {
-      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      await invalidateTaskData(queryClient);
       toast.success(`Moved ${task.title} to ${statuses[status]}.`);
       if (restoreFocus) {
         requestAnimationFrame(() => {

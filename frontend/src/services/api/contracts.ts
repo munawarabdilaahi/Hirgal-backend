@@ -239,6 +239,28 @@ export type ProjectPriority = 'urgent' | 'high' | 'medium' | 'low';
 export type ProjectMemberRoleName = 'owner' | 'lead' | 'member' | 'viewer';
 export type TeamMemberRoleName = 'leader' | 'member';
 
+export interface ApiTaskProgress {
+  done: number;
+  open: number;
+  overdue: number;
+}
+
+export interface ApiMilestone {
+  uuid: string;
+  title: string;
+  description: string | null;
+  due_date: string;
+  completed_at: string | null;
+  progress?: ApiTaskProgress;
+}
+
+export interface SaveMilestoneRequest {
+  title?: string;
+  description?: string | null;
+  due_date?: string;
+  completed?: boolean;
+}
+
 export interface ApiTaskFile {
   id: number;
   file_name: string;
@@ -263,6 +285,8 @@ export interface ApiProject {
   completed_at: string | null;
   settings: Record<string, unknown> | null;
   members_count?: number;
+  /** Absent when the account cannot view tasks. */
+  progress?: ApiTaskProgress;
   created_at: string | null;
   updated_at: string | null;
 }

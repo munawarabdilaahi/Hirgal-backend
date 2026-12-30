@@ -9,6 +9,7 @@ export const projectKeys = {
   detail: (uuid: string) => [...projectKeys.all, 'detail', uuid] as const,
   members: (uuid: string, page = 1) => [...projectKeys.all, 'members', uuid, page] as const,
   teams: (uuid: string) => [...projectKeys.all, 'teams', uuid] as const,
+  milestones: (uuid: string) => [...projectKeys.all, 'milestones', uuid] as const,
 };
 
 export function useProjects(filters: ProjectFilters, enabled = true) {
@@ -25,6 +26,10 @@ export function useProjectMembers(uuid: string, page = 1) {
 
 export function useProjectTeams(uuid: string, enabled = true) {
   return useQuery({ queryKey: projectKeys.teams(uuid), queryFn: () => projectApi.teams(uuid), enabled: Boolean(uuid) && enabled });
+}
+
+export function useProjectMilestones(uuid: string) {
+  return useQuery({ queryKey: projectKeys.milestones(uuid), queryFn: () => projectApi.milestones(uuid), enabled: Boolean(uuid) });
 }
 
 export function useSaveProject(uuid?: string) {
