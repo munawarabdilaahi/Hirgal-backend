@@ -99,9 +99,10 @@ describe('Project details and form', () => {
     projectApi.archive.mockResolvedValue({ ...project, status: 'archived' });
     renderWithProviders(<Routes><Route path="/projects/:projectUuid" element={<ProjectDetailsRoute />} /></Routes>, '/projects/project-uuid');
     await screen.findByRole('heading', { name: 'Atlas rollout' });
-    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More project actions' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive project' }));
     expect(projectApi.archive).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Archive project' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Archive project' }));
     await waitFor(() => expect(projectApi.archive).toHaveBeenCalledWith('project-uuid'));
   });
 
@@ -221,6 +222,6 @@ describe('Project details and form', () => {
     renderWithProviders(<Routes><Route path="/projects/:projectUuid" element={<ProjectDetailsRoute />} /></Routes>, '/projects/project-uuid');
     await screen.findByRole('heading', { name: 'Atlas rollout' });
     expect(screen.queryByRole('link', { name: 'Edit project' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More project actions' })).not.toBeInTheDocument();
   });
 });
