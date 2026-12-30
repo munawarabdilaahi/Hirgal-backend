@@ -51,7 +51,7 @@ export function ForgotPasswordForm({ send, web = false }: {
   return (
     <AuthPageLayout
       web={web}
-      description="Enter the email address associated with your account."
+      description="Enter your email to request a reset link."
       footer={
         <Link className="font-medium text-primary hover:underline" reloadDocument={web} to="/login">
           Return to sign in
@@ -65,9 +65,6 @@ export function ForgotPasswordForm({ send, web = false }: {
         </Alert>
       ) : (
         <form className="grid gap-5" noValidate onSubmit={(event) => void submit(event)}>
-          <p className="text-sm leading-6 text-muted-foreground">
-            If an account matches the address, Hirgal will send instructions to reset its password.
-          </p>
           {formError ? (
             <Alert role="alert" variant="destructive">{formError}</Alert>
           ) : null}
