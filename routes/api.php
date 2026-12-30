@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Notifications\NotificationController;
 use App\Http\Controllers\Api\V1\Projects\ProjectController;
 use App\Http\Controllers\Api\V1\Projects\ProjectMemberController;
+use App\Http\Controllers\Api\V1\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Api\V1\Projects\ProjectTeamController;
 use App\Http\Controllers\Api\V1\Tasks\TaskAssignmentController;
 use App\Http\Controllers\Api\V1\Tasks\TaskCommentController;
@@ -222,7 +223,13 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{project}/teams/{team}', [ProjectTeamController::class, 'store'])->name('api.v1.projects.teams.store');
             Route::delete('/{project}/teams/{team}', [ProjectTeamController::class, 'destroy'])->name('api.v1.projects.teams.destroy');
 
-            // Timeline
+            // Milestones and timeline
+            Route::scopeBindings()->group(function (): void {
+                Route::get('/{project}/milestones', [ProjectMilestoneController::class, 'index'])->name('api.v1.projects.milestones.index');
+                Route::post('/{project}/milestones', [ProjectMilestoneController::class, 'store'])->name('api.v1.projects.milestones.store');
+                Route::put('/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'update'])->name('api.v1.projects.milestones.update');
+                Route::delete('/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'destroy'])->name('api.v1.projects.milestones.destroy');
+            });
             Route::get('/{project}/activity', [ActivityLogController::class, 'project'])->name('api.v1.projects.activity.index');
 
             // Task creation nested under the project

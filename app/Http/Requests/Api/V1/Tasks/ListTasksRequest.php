@@ -29,6 +29,7 @@ class ListTasksRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:100'],
             'project' => $canViewProjectTasks ? ['nullable', 'string', 'uuid'] : ['prohibited'],
             'team' => $canViewProjectTasks ? ['nullable', 'string', 'uuid'] : ['prohibited'],
+            'milestone' => $canViewProjectTasks ? ['nullable', 'string', 'uuid'] : ['prohibited'],
             'assignee' => $canViewProjectTasks ? ['nullable', 'integer', 'exists:users,id'] : ['prohibited'],
             'status' => ['nullable', 'string', 'in:backlog,todo,in_progress,in_review,done,cancelled'],
             'priority' => ['nullable', 'string', 'in:urgent,high,medium,low'],

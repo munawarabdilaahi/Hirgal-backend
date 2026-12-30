@@ -32,6 +32,10 @@ class TaskResource extends JsonResource
                 'uuid' => $this->parent?->uuid,
                 'title' => $this->parent?->title,
             ]),
+            'milestone' => $this->whenLoaded('milestone', fn () => $this->milestone === null ? null : [
+                'uuid' => $this->milestone->uuid,
+                'title' => $this->milestone->title,
+            ]),
             'title' => $this->title,
             'can_update' => $this->when(
                 $request->routeIs('api.v1.tasks.index') && $request->boolean('with_move_permissions'),

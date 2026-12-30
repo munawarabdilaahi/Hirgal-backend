@@ -4,8 +4,10 @@ namespace Tests\Feature\Projects;
 
 use App\Enums\ProjectMemberRole;
 use App\Enums\UserRole;
+use App\Models\Permission;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\ProjectMilestone;
 use App\Models\Role;
 use App\Models\Task;
 use App\Models\User;
@@ -24,6 +26,8 @@ class ProjectWorkspaceTest extends TestCase
 
     private User $member;
 
+    private User $outsider;
+
     private Project $project;
 
     protected function setUp(): void
@@ -33,6 +37,7 @@ class ProjectWorkspaceTest extends TestCase
 
         $this->owner = $this->userWithRole(UserRole::ProjectManager);
         $this->member = $this->userWithRole(UserRole::Member);
+        $this->outsider = $this->userWithRole(UserRole::ProjectManager);
         $this->project = Project::factory()->create(['owner_id' => $this->owner->id]);
         $this->join($this->owner, ProjectMemberRole::Owner);
         $this->join($this->member, ProjectMemberRole::Member);
@@ -53,6 +58,77 @@ class ProjectWorkspaceTest extends TestCase
         $this->getJson('/api/v1/projects')->assertOk()->assertJsonPath('data.0.progress', $expected);
     }
 
+    public function test_owner_manages_milestones_and_links_tasks(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $url = "/api/v1/projects/{$this->project->uuid}/milestones";
+
+        $uuid = $this->postJson($url, ['title' => 'Beta launch', 'due_date' => '2027-02-01'])
+            ->assertCreated()->assertJsonPath('data.completed_at', null)->json('data.uuid');
+        $this->postJson($url, ['title' => 'Kick-off', 'due_date' => '2027-01-05'])->assertCreated();
+        $task = $this->task(['status' => 'done']);
+        $this->putJson("/api/v1/tasks/{$task->uuid}", ['milestone' => $uuid])
+            ->assertOk()->assertJsonPath('data.milestone.title', 'Beta launch');
+        $this->task();
+
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.*.title', ['Kick-off', 'Beta launch'])
+            ->assertJsonPath('data.1.progress', ['done' => 1, 'open' => 0, 'overdue' => 0]);
+        $this->getJson("/api/v1/tasks?milestone={$uuid}")->assertOk()->assertJsonPath('data.*.uuid', [$task->uuid]);
+
+        $this->putJson("{$url}/{$uuid}", ['completed' => true])->assertOk();
+        $this->assertNotNull(ProjectMilestone::where('uuid', $uuid)->value('completed_at'));
+
+        $this->deleteJson("{$url}/{$uuid}")->assertOk();
+        $this->assertNull($task->fresh()->milestone_id);
+    }
+
+    public function test_milestones_require_a_title_and_a_real_date(): void
+    {
+        Sanctum::actingAs($this->owner);
+
+        $this->postJson("/api/v1/projects/{$this->project->uuid}/milestones", ['due_date' => '2027-02-30'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['title', 'due_date']);
+    }
+
+    public function test_members_can_view_but_not_change_milestones(): void
+    {
+        $milestone = ProjectMilestone::factory()->create(['project_id' => $this->project->id]);
+        $url = "/api/v1/projects/{$this->project->uuid}/milestones";
+        Sanctum::actingAs($this->member);
+
+        $this->getJson($url)->assertOk()->assertJsonCount(1, 'data');
+        $this->postJson($url, ['title' => 'Mine', 'due_date' => '2027-01-05'])->assertForbidden();
+        $this->putJson("{$url}/{$milestone->uuid}", ['title' => 'Mine'])->assertForbidden();
+        $this->deleteJson("{$url}/{$milestone->uuid}")->assertForbidden();
+    }
+
+    public function test_milestones_of_another_project_cannot_be_used(): void
+    {
+        $foreign = ProjectMilestone::factory()->create();
+        $task = $this->task();
+        Sanctum::actingAs($this->owner);
+
+        $this->putJson("/api/v1/projects/{$this->project->uuid}/milestones/{$foreign->uuid}", ['title' => 'Taken'])->assertNotFound();
+        $this->putJson("/api/v1/tasks/{$task->uuid}", ['milestone' => $foreign->uuid])
+            ->assertUnprocessable()->assertJsonValidationErrors('milestone');
+        $this->postJson("/api/v1/projects/{$this->project->uuid}/tasks", ['title' => 'New', 'milestone' => $foreign->uuid])
+            ->assertUnprocessable()->assertJsonValidationErrors('milestone');
+    }
+
+    public function test_people_outside_the_project_cannot_reach_its_workspace(): void
+    {
+        $milestone = ProjectMilestone::factory()->create(['project_id' => $this->project->id]);
+        Sanctum::actingAs($this->outsider);
+        $project = "/api/v1/projects/{$this->project->uuid}";
+
+        foreach (["{$project}/milestones", "{$project}/activity"] as $url) {
+            $this->getJson($url)->assertNotFound();
+        }
+        $this->postJson("{$project}/milestones", ['title' => 'Mine', 'due_date' => '2027-01-05'])->assertNotFound();
+        $this->deleteJson("{$project}/milestones/{$milestone->uuid}")->assertNotFound();
+    }
+
     public function test_project_activity_shows_what_changed_and_who_changed_it(): void
     {
         $elsewhere = Project::factory()->create(['owner_id' => $this->owner->id]);
@@ -71,6 +147,18 @@ class ProjectWorkspaceTest extends TestCase
             ])
             ->assertJsonPath('data.0.actor_name', $this->owner->name)
             ->assertJsonMissingPath('data.0.ip_address');
+    }
+
+    public function test_project_activity_hides_task_entries_from_people_who_may_not_view_tasks(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/projects/{$this->project->uuid}/tasks", ['title' => 'Private brief'])->assertCreated();
+        $this->postJson("/api/v1/projects/{$this->project->uuid}/milestones", ['title' => 'Beta', 'due_date' => '2027-01-05'])->assertCreated();
+        Role::where('slug', UserRole::Member->value)->sole()->permissions()->detach(Permission::where('slug', 'tasks.view')->value('id'));
+
+        Sanctum::actingAs($this->member->fresh());
+        $this->getJson("/api/v1/projects/{$this->project->uuid}/activity")->assertOk()
+            ->assertJsonPath('data.*.description', ['Added milestone "Beta".']);
     }
 
     private function userWithRole(UserRole $role): User

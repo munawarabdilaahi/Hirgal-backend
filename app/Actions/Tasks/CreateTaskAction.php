@@ -46,6 +46,9 @@ class CreateTaskAction
 
             $task = Task::create([
                 'project_id' => $project?->id,
+                'milestone_id' => isset($data['milestone'])
+                    ? $project?->milestones()->where('uuid', $data['milestone'])->value('id')
+                    : null,
                 'parent_id' => $parentId,
                 'title' => $data['title'],
                 'description' => ($data['description_is_rich_text'] ?? false)

@@ -23,6 +23,7 @@ class Task extends Model
     protected $fillable = [
         'uuid',
         'project_id',
+        'milestone_id',
         'parent_id',
         'title',
         'description',
@@ -96,6 +97,11 @@ class Task extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function milestone(): BelongsTo
+    {
+        return $this->belongsTo(ProjectMilestone::class);
     }
 
     public function parent(): BelongsTo

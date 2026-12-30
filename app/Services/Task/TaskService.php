@@ -30,6 +30,7 @@ class TaskService
      */
     public const EAGER = [
         'project:id,uuid,name',
+        'milestone:id,uuid,title',
         'creator',
         'creator.profile:id,user_id,job_title,department',
         'assignees',
@@ -159,6 +160,10 @@ class TaskService
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        if (! empty($filters['milestone'])) {
+            $query->whereHas('milestone', fn ($milestone) => $milestone->where('uuid', $filters['milestone']));
         }
 
         if (! empty($filters['priority'])) {

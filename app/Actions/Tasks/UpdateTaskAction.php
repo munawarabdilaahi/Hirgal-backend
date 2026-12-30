@@ -82,6 +82,12 @@ class UpdateTaskAction
                 }
             }
 
+            if (array_key_exists('milestone', $data)) {
+                $updates['milestone_id'] = $data['milestone'] === null
+                    ? null
+                    : $task->project?->milestones()->where('uuid', $data['milestone'])->value('id');
+            }
+
             $newStatus = $oldStatus;
 
             if (array_key_exists('status', $updates)) {
