@@ -41,11 +41,42 @@ describe('session workspace appointments and habits', () => {
     expect(screen.getByRole('complementary')).toBe(sidebar);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('header')).toBe(header);
 
-    fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Hirgal dashboard' }));
     await waitFor(() => expect(window.location.pathname).toBe('/dashboard'));
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).closest('header')).toBe(header);
   });
 
+
+  it('resizes and collapses the desktop sidebar while retaining its width', () => {
+    window.history.replaceState(null, '', '/tasks');
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+    });
+    render(<AppProviders><Workspace user={user} frontendUrl="https://legacy.example" /></AppProviders>);
+
+    const resize = screen.getByRole('separator', { name: 'Resize sidebar' });
+    Object.defineProperty(resize, 'setPointerCapture', { value: vi.fn() });
+    const pointer = (type: string, clientX: number) => Object.assign(new Event(type, { bubbles: true }), {
+      pointerId: 1, clientX, isPrimary: true, button: 0,
+    });
+    fireEvent(resize, pointer('pointerdown', 256));
+    fireEvent(resize, pointer('pointermove', 296));
+    expect(resize).toHaveAttribute('aria-valuenow', '296');
+    fireEvent(resize, pointer('lostpointercapture', 296));
+
+    fireEvent.keyDown(resize, { key: 'ArrowRight' });
+    expect(resize).toHaveAttribute('aria-valuenow', '312');
+    fireEvent.keyDown(resize, { key: 'End' });
+    fireEvent.keyDown(resize, { key: 'ArrowRight' });
+    expect(resize).toHaveAttribute('aria-valuenow', '360');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    const expand = screen.getByRole('button', { name: 'Expand sidebar' });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expand);
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute('aria-expanded', 'true');
+    expect(resize).toHaveAttribute('aria-valuenow', '360');
+  });
 
   it('opens the appointments calendar through the session workspace', async () => {
     window.history.replaceState(null, '', '/appointments');

@@ -9,12 +9,14 @@ import {
   LayoutDashboard,
   Menu,
   MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
   Users,
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { useId, useRef, useState, type CSSProperties } from 'react';
 import {
   Dialog,
   DialogClose,
@@ -120,10 +122,15 @@ function Sidebar({ onNavigate, session }: SidebarProps) {
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex h-16 items-center gap-3 px-5">
-        <BrandLogo className="shrink-0 object-contain" height={36} variant="compact" width={36} />
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-[0.08em]">
-          HIRGAL
-        </span>
+        <Link
+          aria-label="Hirgal dashboard"
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={onNavigate}
+          to="/dashboard"
+        >
+          <BrandLogo className="shrink-0 object-contain" height={36} variant="compact" width={36} />
+          <span className="truncate text-sm font-semibold tracking-[0.08em]">HIRGAL</span>
+        </Link>
         <Button
           aria-label="Select workspace"
           className="size-8 text-sidebar-muted hover:text-sidebar-foreground"
@@ -234,17 +241,83 @@ interface AppShellProps {
   wide?: boolean;
 }
 
+const SIDEBAR_MIN_WIDTH = 200;
+const SIDEBAR_MAX_WIDTH = 360;
+const SIDEBAR_RESIZE_STEP = 16;
+
 function AppShell({ breadcrumb, children, session, wide = false }: AppShellProps) {
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const [desktopNavigationOpen, setDesktopNavigationOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(256);
+  const sidebarId = useId();
+  const resizeStart = useRef<{ pointerId: number; x: number; width: number } | null>(null);
+
+  function resizeSidebar(width: number) {
+    setSidebarWidth(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width)));
+  }
 
   return (
-    <div className="min-h-svh bg-background">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-sidebar md:block">
+    <div
+      className="min-h-svh bg-background"
+      style={{ '--sidebar-width': `${desktopNavigationOpen ? sidebarWidth : 0}px` } as CSSProperties}
+    >
+      <aside
+        className={cn('fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-width)] border-r border-border bg-sidebar', desktopNavigationOpen && 'md:block')}
+        id={sidebarId}
+      >
         <Sidebar session={session} />
+        <div
+          aria-controls={sidebarId}
+          aria-label="Resize sidebar"
+          aria-orientation="vertical"
+          aria-valuemax={SIDEBAR_MAX_WIDTH}
+          aria-valuemin={SIDEBAR_MIN_WIDTH}
+          aria-valuenow={sidebarWidth}
+          className="absolute inset-y-0 -right-1 w-2 touch-none cursor-col-resize select-none after:absolute after:left-1/2 after:top-1/2 after:h-8 after:w-1 after:-translate-x-1/2 after:-translate-y-1/2 after:rounded-full after:bg-muted-foreground/35 hover:bg-ring/35 focus-visible:bg-ring/50 focus-visible:outline-none"
+          role="separator"
+          tabIndex={0}
+          onKeyDown={(event) => {
+            const widths: Record<string, number> = {
+              ArrowLeft: sidebarWidth - SIDEBAR_RESIZE_STEP,
+              ArrowRight: sidebarWidth + SIDEBAR_RESIZE_STEP,
+              Home: SIDEBAR_MIN_WIDTH,
+              End: SIDEBAR_MAX_WIDTH,
+            };
+            const width = widths[event.key];
+            if (typeof width === 'number') {
+              event.preventDefault();
+              resizeSidebar(width);
+            }
+          }}
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            resizeStart.current = { pointerId: event.pointerId, x: event.clientX, width: sidebarWidth };
+          }}
+          onPointerMove={(event) => {
+            const start = resizeStart.current;
+            if (start?.pointerId === event.pointerId) {
+              resizeSidebar(Math.round(start.width + event.clientX - start.x));
+            }
+          }}
+          onLostPointerCapture={() => { resizeStart.current = null; }}
+        />
       </aside>
-      <div className="md:pl-64">
+      <div className="md:pl-[var(--sidebar-width)]">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
+            <Button
+              aria-controls={sidebarId}
+              aria-expanded={desktopNavigationOpen}
+              aria-label={desktopNavigationOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+              className="hidden shrink-0 md:inline-flex"
+              onClick={() => setDesktopNavigationOpen((open) => !open)}
+              size="icon"
+              title={desktopNavigationOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+              variant="ghost"
+            >
+              {desktopNavigationOpen ? <PanelLeftClose aria-hidden="true" className="size-5" /> : <PanelLeftOpen aria-hidden="true" className="size-5" />}
+            </Button>
             <Dialog open={mobileNavigationOpen} onOpenChange={setMobileNavigationOpen}>
               <DialogTrigger asChild>
                 <Button
