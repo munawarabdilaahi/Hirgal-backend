@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/primitives';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
 import { useDebouncedValue } from '@/features/users/use-debounced-value';
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -386,7 +387,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                   <ChevronRight aria-hidden="true" className="row-span-3 size-4 shrink-0 text-muted-foreground @min-[48rem]:order-last @min-[48rem]:row-span-1" />
                   <span id={`task-project-${task.uuid}`} className="text-xs font-normal text-muted-foreground wrap-anywhere @min-[48rem]:text-sm">{task.project?.name ?? 'Personal task'}</span>
                   <span id={`task-meta-${task.uuid}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 @min-[48rem]:contents">
-                    <Badge variant="secondary" className="w-fit">{statuses[task.status]}</Badge>
+                    <WorkStatusBadge status={task.status} label={statuses[task.status]} />
                     <span className="text-xs font-medium capitalize text-muted-foreground"><span className="sr-only">Priority: </span>{task.priority}</span>
                     <span className="text-xs font-normal tabular-nums text-muted-foreground">
                       {task.due_date ? <><span className="@min-[48rem]:sr-only">Due </span><time dateTime={task.due_date}>{task.due_date.slice(0, 10)}</time></> : <span className="hidden @min-[48rem]:inline">No due date</span>}
@@ -511,7 +512,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                           ))}
                         </ChoiceSelect>
                       ) : (
-                        <Badge variant="secondary">{statuses[task.status]}</Badge>
+                        <WorkStatusBadge status={task.status} label={statuses[task.status]} />
                       )}
                     </dd>
                   </div>

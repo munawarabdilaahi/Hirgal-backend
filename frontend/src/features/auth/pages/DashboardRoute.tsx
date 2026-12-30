@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, ChevronRight, ClipboardCheck, Clock, FolderKanban, ListTodo, Plus, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { getSafeErrorMessage } from '@/features/auth/auth-validation';
@@ -180,9 +181,8 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
                       <ListTodo aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <Badge className={overdue ? 'border-destructive/25 bg-destructive/10 text-destructive' : undefined} variant={overdue ? 'outline' : task.status === 'in_progress' ? 'info' : task.status === 'in_review' ? 'warning' : 'secondary'}>
-                            {overdue ? 'Overdue' : statuses[task.status]}
-                          </Badge>
+                          <WorkStatusBadge status={task.status} label={statuses[task.status]} />
+                          {overdue && <Badge className="border-destructive/25 bg-destructive/10 text-destructive" variant="outline">Overdue</Badge>}
                           <span className="break-words">{task.project?.name ?? 'Personal task'}</span>
                           {dueDate && <time className="whitespace-nowrap" dateTime={dueDate}>Due {dueDate}</time>}
                         </div>

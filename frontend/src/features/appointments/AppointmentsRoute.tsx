@@ -3,10 +3,10 @@ import { DateField } from '@/components/ui/date-field';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { ActionConfirmation } from '@/components/ui/action-confirmation';
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog';
-import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { PageHeader } from '@/components/layout/primitives';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -233,7 +233,7 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
             {appointments.data.data.map((item) => (
               <li key={item.uuid} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                 <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => { setSelected(item.uuid); setInvitee(null); setEditing(false); mutation.reset(); }}>{item.title}</Button>
-                <span className="text-sm text-muted-foreground">{new Date(item.start_time).toLocaleString()} · <Badge className="capitalize" variant="secondary">{item.status}</Badge></span>
+                <span className="text-sm text-muted-foreground">{new Date(item.start_time).toLocaleString()} · <WorkStatusBadge status={item.status} /></span>
               </li>
             ))}
           </ul>
