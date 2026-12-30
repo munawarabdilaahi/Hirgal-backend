@@ -4,21 +4,27 @@ namespace App\Http\Controllers\Web;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
-use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PlanSettingsController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): JsonResponse|RedirectResponse
     {
         abort_unless($request->user()->hasRole(UserRole::SystemAdmin->value), 403);
 
-        return view('settings.plans', ['plans' => DB::table('plans')->orderBy('id')->get()]);
+        if (! $request->expectsJson()) {
+            return to_route('profile.edit', ['section' => 'plans']);
+        }
+
+        return response()->json(['plans' => DB::table('plans')->orderBy('id')->get([
+            'slug', 'name', 'monthly_price_cents', 'member_limit', 'trial_days',
+        ])]);
     }
 
-    public function update(Request $request, string $plan): RedirectResponse
+    public function update(Request $request, string $plan): JsonResponse|RedirectResponse
     {
         abort_unless($request->user()->hasRole(UserRole::SystemAdmin->value), 403);
 
@@ -38,6 +44,10 @@ class PlanSettingsController extends Controller
             'updated_at' => now(),
         ]);
 
-        return to_route('settings.plans.index')->with('status', 'Plan saved.');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Plan saved.']);
+        }
+
+        return to_route('profile.edit', ['section' => 'plans']);
     }
 }
