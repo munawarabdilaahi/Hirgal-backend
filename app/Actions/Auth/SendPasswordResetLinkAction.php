@@ -21,15 +21,18 @@ class SendPasswordResetLinkAction
             $rawToken = Str::random(64);
             $hashedToken = hash('sha256', $rawToken);
 
-            DB::table('password_reset_tokens')->updateOrInsert(
-                ['email' => $email],
-                [
+            $createdAt = now();
+            DB::table('password_reset_tokens')->upsert(
+                [[
+                    'email' => $email,
                     'token' => $hashedToken,
-                    'created_at' => now(),
-                ]
+                    'created_at' => $createdAt,
+                ]],
+                ['email'],
+                ['token', 'created_at'],
             );
 
-            $user->notify(new ResetPasswordNotification($rawToken, $email));
+            $user->notify(new ResetPasswordNotification($rawToken, $email, $createdAt->copy()->addMinutes(60)));
         }
     }
 }

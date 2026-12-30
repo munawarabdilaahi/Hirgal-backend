@@ -8,6 +8,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -38,6 +39,40 @@ class PasswordManagementTest extends TestCase
 
         Notification::assertSentTo($user, ResetPasswordNotification::class);
         $this->assertDatabaseHas('password_reset_tokens', ['email' => 'forgetful@hirgal.local']);
+    }
+
+    public function test_one_hundred_reset_requests_queue_and_send_individual_encrypted_notifications(): void
+    {
+        config(['queue.default' => 'database', 'mail.default' => 'array']);
+        $users = User::factory()->count(100)->create();
+
+        foreach ($users as $index => $user) {
+            $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.'.($index + 1)])
+                ->postJson('/api/v1/auth/forgot-password', ['email' => $user->email])
+                ->assertOk();
+        }
+
+        $jobs = DB::table('jobs')->where('queue', ResetPasswordNotification::QUEUE)->get();
+        $this->assertCount(100, $jobs);
+        $this->assertDatabaseCount('password_reset_tokens', 100);
+        foreach ($jobs as $job) {
+            $payload = json_decode($job->payload, true, flags: JSON_THROW_ON_ERROR);
+            $this->assertStringStartsWith('O:', decrypt($payload['data']['command']));
+            $this->assertStringNotContainsString('O:', $payload['data']['command']);
+        }
+
+        $worker = app('queue.worker');
+        for ($index = 0; $index < 100; $index++) {
+            $worker->runNextJob('database', ResetPasswordNotification::QUEUE.',default', new WorkerOptions(sleep: 0));
+        }
+
+        $messages = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(100, $messages);
+        $this->assertEqualsCanonicalizing(
+            $users->pluck('email')->all(),
+            $messages->map(fn ($message) => $message->getOriginalMessage()->getTo()[0]->getAddress())->all(),
+        );
+        $this->assertDatabaseCount('jobs', 0);
     }
 
     public function test_forgot_password_returns_generic_success_for_non_existent_email(): void
