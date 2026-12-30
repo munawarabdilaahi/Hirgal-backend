@@ -10,11 +10,14 @@ use App\Models\ProjectMember;
 use App\Models\ProjectMilestone;
 use App\Models\Role;
 use App\Models\Task;
+use App\Models\TaskAttachment;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -34,6 +37,7 @@ class ProjectWorkspaceTest extends TestCase
     {
         parent::setUp();
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
+        Storage::fake('local');
 
         $this->owner = $this->userWithRole(UserRole::ProjectManager);
         $this->member = $this->userWithRole(UserRole::Member);
@@ -119,14 +123,68 @@ class ProjectWorkspaceTest extends TestCase
     public function test_people_outside_the_project_cannot_reach_its_workspace(): void
     {
         $milestone = ProjectMilestone::factory()->create(['project_id' => $this->project->id]);
+        $attachment = $this->attachment($this->owner);
         Sanctum::actingAs($this->outsider);
         $project = "/api/v1/projects/{$this->project->uuid}";
+        $files = "/api/v1/tasks/{$attachment->task->uuid}/attachments";
 
-        foreach (["{$project}/milestones", "{$project}/activity"] as $url) {
+        foreach (["{$project}/milestones", "{$project}/files", "{$project}/activity", $files, "{$files}/{$attachment->id}"] as $url) {
             $this->getJson($url)->assertNotFound();
         }
         $this->postJson("{$project}/milestones", ['title' => 'Mine', 'due_date' => '2027-01-05'])->assertNotFound();
         $this->deleteJson("{$project}/milestones/{$milestone->uuid}")->assertNotFound();
+        $this->postJson($files, ['file' => UploadedFile::fake()->create('brief.pdf', 10)])->assertNotFound();
+        $this->deleteJson("{$files}/{$attachment->id}")->assertNotFound();
+        Storage::disk('local')->assertExists($attachment->file_path);
+    }
+
+    public function test_task_files_are_stored_privately_and_downloaded_with_their_original_name(): void
+    {
+        $task = $this->task();
+        $task->assignees()->attach($this->member, ['assigned_by' => $this->owner->id]);
+        Sanctum::actingAs($this->member);
+        $url = "/api/v1/tasks/{$task->uuid}/attachments";
+
+        $response = $this->postJson($url, ['file' => UploadedFile::fake()->createWithContent('Budget 2027.csv', 'a,b')])
+            ->assertCreated()->assertJsonPath('data.file_name', 'Budget 2027.csv')->assertJsonMissingPath('data.file_path');
+        $attachment = TaskAttachment::sole();
+        Storage::disk('local')->assertExists($attachment->file_path);
+
+        $download = $this->get("{$url}/{$attachment->id}")->assertOk()->assertDownload('Budget 2027.csv')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertSame('a,b', $download->streamedContent());
+        $this->getJson("/api/v1/projects/{$this->project->uuid}/files")->assertOk()
+            ->assertJsonPath('data.0.id', $response->json('data.id'))->assertJsonPath('data.0.task.uuid', $task->uuid);
+
+        $this->deleteJson("{$url}/{$attachment->id}")->assertOk();
+        Storage::disk('local')->assertMissing($attachment->file_path);
+        $this->assertModelMissing($attachment);
+    }
+
+    public function test_files_over_ten_megabytes_or_of_unsafe_types_are_rejected(): void
+    {
+        $url = "/api/v1/tasks/{$this->task()->uuid}/attachments";
+        Sanctum::actingAs($this->owner);
+
+        foreach ([UploadedFile::fake()->create('large.pdf', 10241), UploadedFile::fake()->createWithContent('page.html', '<script>1</script>')] as $file) {
+            $this->postJson($url, ['file' => $file])->assertUnprocessable()->assertJsonValidationErrors('file');
+        }
+        $this->postJson($url, ['file' => UploadedFile::fake()->create('limit.pdf', 10240)])->assertCreated();
+        $this->assertDatabaseCount('task_attachments', 1);
+    }
+
+    public function test_members_cannot_upload_to_tasks_they_cannot_update_or_delete_other_peoples_files(): void
+    {
+        $attachment = $this->attachment($this->owner);
+        $url = "/api/v1/tasks/{$attachment->task->uuid}/attachments";
+        Sanctum::actingAs($this->member);
+
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.can_delete', false);
+        $this->postJson($url, ['file' => UploadedFile::fake()->create('brief.pdf', 10)])->assertForbidden();
+        $this->deleteJson("{$url}/{$attachment->id}")->assertForbidden();
+
+        $other = $this->task();
+        $this->getJson("/api/v1/tasks/{$other->uuid}/attachments/{$attachment->id}")->assertNotFound();
     }
 
     public function test_project_activity_shows_what_changed_and_who_changed_it(): void
@@ -186,5 +244,13 @@ class ProjectWorkspaceTest extends TestCase
             'due_date' => null,
             ...$attributes,
         ]);
+    }
+
+    private function attachment(User $uploader): TaskAttachment
+    {
+        $attachment = TaskAttachment::factory()->create(['task_id' => $this->task()->id, 'user_id' => $uploader->id]);
+        Storage::disk('local')->put($attachment->file_path, 'contents');
+
+        return $attachment;
     }
 }
