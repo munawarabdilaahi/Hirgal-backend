@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '@/app/providers/ThemeProvider';
 import { AccountSettings } from '@/features/account/AccountSettings';
+import { ProfileAvatarEditor } from '@/features/account/ProfileAvatarEditor';
 import type { ApiUser } from '@/services/api/contracts';
 
 const { accountApiMock } = vi.hoisted(() => ({
@@ -88,6 +89,42 @@ describe('AccountSettings', () => {
     vi.clearAllMocks();
     accountApiMock.activity.mockResolvedValue([]);
     accountApiMock.sessions.mockResolvedValue({ sessions: [], tracks_browser_sessions: true });
+  });
+
+  it('edits an existing avatar and uploads the adjusted square preview', async () => {
+    const updatedUser = { ...user, avatar_url: '/updated-avatar.png' };
+    const cropped = new Blob(['square avatar'], { type: 'image/png' });
+    const context = {
+      clearRect: vi.fn(), save: vi.fn(), translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn(), restore: vi.fn(),
+    };
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => callback(cropped));
+    const onChanged = vi.fn();
+    accountApiMock.uploadAvatar.mockResolvedValue(updatedUser);
+
+    try {
+      const { container } = render(
+        <ProfileAvatarEditor user={{ ...user, avatar_url: '/current-avatar.png' }} onChanged={onChanged} />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Edit picture' }));
+      const source = container.querySelector('img[src="/current-avatar.png"]');
+      if (!source) throw new Error('Editor did not load the saved avatar');
+      Object.defineProperties(source, { naturalWidth: { value: 512 }, naturalHeight: { value: 512 } });
+      fireEvent.load(source);
+
+      fireEvent.change(screen.getByRole('slider', { name: 'Rotation' }), { target: { value: '30' } });
+      expect(context.rotate).toHaveBeenLastCalledWith(Math.PI / 6);
+      expect(accountApiMock.uploadAvatar).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save picture' }));
+      await waitFor(() => expect(onChanged).toHaveBeenCalledWith(updatedUser));
+      expect(accountApiMock.uploadAvatar).toHaveBeenCalledWith(cropped);
+      expect(screen.queryByRole('img', { name: 'Cropped profile picture preview' })).not.toBeInTheDocument();
+    } finally {
+      getContext.mockRestore();
+      toBlob.mockRestore();
+    }
   });
 
   it('saves profile details without sending read-only or derived fields', async () => {
