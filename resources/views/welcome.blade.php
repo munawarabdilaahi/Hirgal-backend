@@ -129,12 +129,6 @@
         .content-card h3 { margin: 16px 0 8px; color: #203950; font-size: 15px; }
         .content-card p { margin: 0; color: #6c7a8a; font-size: 12px; line-height: 1.75; }
         .content-card .feature-icon { width: 40px; height: 40px; }
-        .pricing-card { max-width: 760px; margin: 0 auto; padding: 32px; border: 1px solid #dfe8f0; border-radius: 16px; background: white; box-shadow: 0 12px 35px #24466b0b; text-align: center; }
-        .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; max-width: 760px; margin: 0 auto; }
-        .pricing-grid .pricing-card { width: 100%; }
-        .pricing-card h3 { margin: 0 0 9px; color: #203950; font-size: 19px; }
-        .pricing-card p { max-width: 550px; margin: 0 auto; color: #6c7a8a; font-size: 13px; line-height: 1.75; }
-        .pricing-card .button { margin-top: 20px; }
         .security-layout { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 50px; }
         .security-copy h2 { margin: 13px 0 10px; color: #18334f; font-size: 30px; letter-spacing: -.035em; }
         .security-copy p { margin: 0; color: #6b7989; font-size: 14px; line-height: 1.75; }
@@ -193,6 +187,7 @@
         }
         .footer-links { flex-wrap: wrap; }
     </style>
+    @include('settings.plan-styles')
 </head>
 <body>
 <div class="page">
@@ -288,7 +283,7 @@
             </div>
         </section>
 
-        <section class="content-section" id="pricing">
+        <section class="content-section hirgal-plans" id="pricing">
             <div class="wrap">
                 <div class="section-intro">
                     <h2>Pricing per workspace</h2>
@@ -296,13 +291,19 @@
                 </div>
                 <div class="pricing-grid">
                     @foreach ($plans as $plan)
-                        <article class="pricing-card">
-                            <h3>{{ $plan->name }}</h3>
-                            <p><strong>${{ number_format($plan->monthly_price_cents / 100, $plan->monthly_price_cents % 100 === 0 ? 0 : 2) }}</strong> USD / month</p>
-                            <p>Up to {{ $plan->member_limit }} active members</p>
-                            @if ($plan->trial_days > 0)
-                                <p>{{ $plan->trial_days }}-day Business trial planned</p>
-                            @endif
+                        <article @class(['pricing-card', 'featured' => $plan->slug === 'business'])>
+                            <h3 class="plan-heading">{{ $plan->name }}</h3>
+                            <p class="plan-price"><strong>${{ number_format($plan->monthly_price_cents / 100, $plan->monthly_price_cents % 100 === 0 ? 0 : 2) }}</strong> USD / month</p>
+                            <ul class="plan-features">
+                                <li><span aria-hidden="true">✓</span> Up to {{ $plan->member_limit }} active members</li>
+                                <li><span aria-hidden="true">✓</span> Projects and task assignments</li>
+                                <li><span aria-hidden="true">✓</span> Task discussions and replies</li>
+                                <li><span aria-hidden="true">✓</span> Work notifications</li>
+                                @if ($plan->trial_days > 0)
+                                    <li><span aria-hidden="true">✓</span> {{ $plan->trial_days }}-day trial for eligible new workspaces</li>
+                                @endif
+                            </ul>
+                            <a class="plan-action" href="{{ route('login') }}">Sign in to Hirgal</a>
                         </article>
                     @endforeach
                 </div>
