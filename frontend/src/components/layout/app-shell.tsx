@@ -4,11 +4,13 @@ import {
   CalendarDays,
   CheckSquare,
   ChevronDown,
-  CircleHelp,
+  ClipboardList,
   FolderKanban,
+  History,
   LayoutDashboard,
   Menu,
   MessageSquareText,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
@@ -56,7 +58,7 @@ const navigationGroups: NavigationGroupConfig[] = [
     label: 'Workspace',
     items: [
       { label: 'Dashboard', icon: LayoutDashboard, to: '/dashboard' },
-      { label: 'My work', icon: CheckSquare, to: '/my-work', requiredPermission: 'tasks.view' },
+      { label: 'My work', icon: ClipboardList, to: '/my-work', requiredPermission: 'tasks.view' },
       { label: 'Projects', icon: FolderKanban, to: '/projects', requiredPermission: 'projects.view' },
       { label: 'Teams', icon: UsersRound, to: '/teams', requiredPermission: 'teams.view' },
       { label: 'Tasks', icon: CheckSquare, to: '/tasks' },
@@ -84,7 +86,7 @@ const navigationGroups: NavigationGroupConfig[] = [
         to: '/users',
         requiredPermissions: ['users.view_directory', 'users.view'],
       },
-      { label: 'Activity', icon: CircleHelp, to: '/activity' },
+      { label: 'Activity', icon: History, to: '/activity' },
     ],
   },
   ...(import.meta.env.DEV
@@ -94,7 +96,7 @@ const navigationGroups: NavigationGroupConfig[] = [
           items: [
             {
               label: 'Design system',
-              icon: CircleHelp,
+              icon: Palette,
               to: '/dev/design-system',
             },
           ],
