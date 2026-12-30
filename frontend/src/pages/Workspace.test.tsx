@@ -216,7 +216,7 @@ describe('session workspace task actions', () => {
     let created = false;
     const get = vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
       data: path === '/tasks/private-work' ? { data: task } :
-        { data: created && path !== '/tasks/private-work/comments' ? [task] : [], meta: { current_page: 1, last_page: 1, total: Number(created), per_page: 15 } },
+        { data: created && !path.startsWith('/tasks/private-work/') ? [task] : [], meta: { current_page: 1, last_page: 1, total: Number(created), per_page: 15 } },
     }));
     const post = vi.spyOn(apiClient, 'post').mockImplementation(async () => {
       created = true;
@@ -235,7 +235,7 @@ describe('session workspace task actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Private work' }));
     expect(await screen.findByRole('dialog', { name: 'Private work' })).toBeInTheDocument();
     expect(screen.getByText('Owner only')).toBeInTheDocument();
-    expect(get.mock.calls.every(([path]) => path === '/tasks' || path === '/tasks/private-work' || path === '/tasks/private-work/comments' || path === '/notifications/unread-count')).toBe(true);
+    expect(get.mock.calls.every(([path]) => path === '/tasks' || path === '/tasks/private-work' || path === '/tasks/private-work/comments' || path === '/tasks/private-work/attachments' || path === '/notifications/unread-count')).toBe(true);
   });
 
   it('opens task details in a dialog and restores focus when it closes', async () => {

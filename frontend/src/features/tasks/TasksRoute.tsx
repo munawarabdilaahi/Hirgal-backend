@@ -35,6 +35,7 @@ import { TaskBoard } from './TaskBoard';
 import { NewTaskDialog } from './NewTaskDialog';
 import { TaskAssignmentsDialog } from './TaskAssignmentsDialog';
 import { TaskDiscussion } from './TaskDiscussion';
+import { TaskFiles } from './TaskFiles';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
 
 export const statuses = {
@@ -681,6 +682,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                     </ul>
                   )}
                 </div>
+                {detail.isSuccess && <TaskFiles key={`files-${task.uuid}`} canUpload={task.capabilities?.update === true} taskUuid={task.uuid} />}
                 {detail.isSuccess && <TaskDiscussion key={task.uuid} taskUuid={task.uuid} />}
                 {!editor && !deleteOpen && update.isError && <p className="text-sm text-destructive" role="alert">{getSafeErrorMessage(update.error)}</p>}
                 {editor === 'edit' && task.capabilities?.update && (

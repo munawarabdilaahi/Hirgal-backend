@@ -239,6 +239,16 @@ export type ProjectPriority = 'urgent' | 'high' | 'medium' | 'low';
 export type ProjectMemberRoleName = 'owner' | 'lead' | 'member' | 'viewer';
 export type TeamMemberRoleName = 'leader' | 'member';
 
+export interface ApiTaskFile {
+  id: number;
+  file_name: string;
+  file_size: number;
+  uploader_name: string | null;
+  task: { uuid: string; title: string };
+  can_delete: boolean;
+  created_at: string | null;
+}
+
 export interface ApiProject {
   id: number;
   uuid: string;
