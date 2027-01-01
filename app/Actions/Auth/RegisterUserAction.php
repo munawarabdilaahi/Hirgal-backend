@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\Notification\NotificationService;
+use App\Services\WorkspaceCapacity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -29,6 +30,8 @@ class RegisterUserAction
         }
 
         return DB::transaction(function () use ($data) {
+            app(WorkspaceCapacity::class)->ensureAvailable();
+
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $data['email'],
@@ -57,6 +60,6 @@ class RegisterUserAction
                 'user' => $user->load(['roles.permissions', 'profile']),
                 'token' => $token,
             ];
-        });
+        }, 3);
     }
 }

@@ -42,7 +42,7 @@ export function AccountSettings({
 }) {
   const [params, setParams] = useSearchParams();
   const requested = params.get('section');
-  const canManagePlans = workspacePlans && user.roles.some((role) => role.slug === 'system-admin');
+  const canManagePlans = workspacePlans && user.roles?.some((role) => role.slug === 'system-admin');
   const active: AccountSection = isSection(requested) && (requested !== 'plans' || canManagePlans) ? requested : 'profile';
   const profile = user.profile ?? null;
   const timeFormat = profile?.time_format ?? '24h';

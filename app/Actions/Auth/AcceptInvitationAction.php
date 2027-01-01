@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\UserInvitation;
 use App\Models\UserProfile;
 use App\Services\Notification\NotificationService;
+use App\Services\WorkspaceCapacity;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -75,6 +76,8 @@ class AcceptInvitationAction
                 ]);
             }
 
+            app(WorkspaceCapacity::class)->ensureAvailable();
+
             $user = User::create([
                 'name' => $data['name'],
                 'email' => $invitation->email,
@@ -104,7 +107,7 @@ class AcceptInvitationAction
                 'user' => $user->load(['roles.permissions', 'profile']),
                 'token' => $issueToken ? $user->createToken($data['device_name'] ?? 'auth-token')->plainTextToken : null,
             ];
-        });
+        }, 3);
 
         if ($result === null) {
             throw ValidationException::withMessages([

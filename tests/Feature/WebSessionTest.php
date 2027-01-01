@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Security\TwoFactorAuthenticationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -48,6 +49,24 @@ class WebSessionTest extends TestCase
         $this->post(route('logout'))->assertRedirectToRoute('login');
         Auth::forgetGuards();
         $this->get(route('dashboard'))->assertRedirectToRoute('login');
+    }
+
+    public function test_expired_trial_blocks_workspace_updates_but_allows_browser_logout(): void
+    {
+        config(['app.workspace_trials' => true]);
+        DB::table('workspace_installations')->insert([
+            'id' => 1,
+            'name' => 'Expired workspace',
+            'plan_id' => DB::table('plans')->where('slug', 'business')->value('id'),
+            'trial_started_at' => now()->subDays(15),
+            'trial_ends_at' => now()->subDay(),
+        ]);
+        $this->actingAs(User::factory()->create(), 'web');
+
+        $this->put(route('profile.update'))->assertForbidden();
+        $this->post(route('logout'))->assertRedirectToRoute('login');
+
+        $this->assertGuest('web');
     }
 
     public function test_invalid_credentials_return_a_browser_validation_error(): void

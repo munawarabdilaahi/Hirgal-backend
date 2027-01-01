@@ -59,7 +59,7 @@ export function AcceptInvitationForm({ token, accept, web = false }: {
     } catch (error: unknown) {
       const validationErrors = getApiValidationErrors(error);
       setFieldErrors(validationErrors);
-      setFormError(validationErrors.token ?? validationErrors.email ?? getSafeErrorMessage(error));
+      setFormError(validationErrors.token ?? validationErrors.email ?? validationErrors.workspace ?? getSafeErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }

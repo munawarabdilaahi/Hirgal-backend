@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\WorkspaceCapacity;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,10 @@ class UpdateUserAction
                 if (! $actor->isSystemAdmin()) {
                     throw new AuthorizationException('Only System Administrators can directly modify user account statuses.');
                 }
+            }
+
+            if (($data['account_status'] ?? null) === AccountStatus::Active->value) {
+                $targetUser = app(WorkspaceCapacity::class)->lockForActivation($targetUser);
             }
 
             // SEC-03: Concurrency protection for the last remaining System Administrator
@@ -95,6 +100,6 @@ class UpdateUserAction
             }
 
             return $targetUser->fresh(['roles.permissions', 'profile']);
-        });
+        }, 3);
     }
 }
