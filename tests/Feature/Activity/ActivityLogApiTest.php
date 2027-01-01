@@ -5,6 +5,7 @@ namespace Tests\Feature\Activity;
 use App\Enums\AccountStatus;
 use App\Enums\ProjectMemberRole;
 use App\Enums\UserRole;
+use App\Events\ActivityAccessChanged;
 use App\Models\ActivityLog;
 use App\Models\Appointment;
 use App\Models\Permission;
@@ -18,6 +19,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use RuntimeException;
 use Tests\TestCase;
@@ -107,6 +109,23 @@ class ActivityLogApiTest extends TestCase
 
         foreach ($response->json('data') as $entry) {
             $this->assertSame($this->member->id, $entry['user_id']);
+        }
+    }
+
+    public function test_membership_changes_signal_only_the_affected_private_channel(): void
+    {
+        Event::fake([ActivityAccessChanged::class]);
+        $project = Project::factory()->for($this->admin, 'owner')->create();
+        $membership = ProjectMember::factory()->for($project)->for($this->member)->create();
+        Event::assertDispatchedTimes(ActivityAccessChanged::class, 1);
+
+        $membership->delete();
+
+        Event::assertDispatchedTimes(ActivityAccessChanged::class, 2);
+        foreach (Event::dispatched(ActivityAccessChanged::class) as [$event]) {
+            $this->assertSame('private-users.'.$this->member->id, $event->broadcastOn()->name);
+            $this->assertSame('activity.access-changed', $event->broadcastAs());
+            $this->assertSame([], $event->broadcastWith());
         }
     }
 

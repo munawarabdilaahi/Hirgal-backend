@@ -146,10 +146,20 @@ export function useRealtimeNotifications(
       });
     };
 
+    const personalActivity = { queryKey: ['activity-logs', userId, false] };
+    const refreshAccess = () => {
+      void queryClient.resetQueries(personalActivity);
+    };
+
+    channel.subscribed(() => {
+      void queryClient.invalidateQueries(personalActivity);
+    });
+    channel.listen('.activity.access-changed', refreshAccess);
     channel.listen('.notification.created', handleIncomingNotification);
     channel.notification(handleIncomingNotification);
 
     return () => {
+      channel.stopListening('.activity.access-changed', refreshAccess);
       channel.stopListening('.notification.created', handleIncomingNotification);
       echo.leave(channelName);
     };

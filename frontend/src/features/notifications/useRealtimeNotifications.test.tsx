@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -14,6 +14,7 @@ vi.mock('sonner', () => ({
 }));
 
 const mockChannel = {
+  subscribed: vi.fn().mockReturnThis(),
   listen: vi.fn().mockReturnThis(),
   notification: vi.fn().mockReturnThis(),
   stopListening: vi.fn().mockReturnThis(),
@@ -124,6 +125,46 @@ describe('useRealtimeNotifications', () => {
       expect(mockChannel.notification).toHaveBeenCalledWith(expect.any(Function));
       expect(result.current.isSubscribed).toBe(true);
       expect(result.current.channelName).toBe('users.42');
+    });
+
+    it('refreshes the open timeline after joining and leaving a project', async () => {
+      const fetchActivity = vi.fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(['project.created', 'task.created'])
+        .mockResolvedValueOnce([]);
+      const { result } = renderHook(() => {
+        useRealtimeNotifications({ id: 42 });
+        return useQuery({ queryKey: ['activity-logs', 42, false, 1], queryFn: fetchActivity });
+      }, { wrapper: createWrapper(queryClient) });
+      const handler = mockChannel.listen.mock.calls.find(
+        ([event]) => event === '.activity.access-changed',
+      )?.[1] as () => void;
+      await waitFor(() => expect(result.current.data).toEqual([]));
+
+      act(handler);
+      await waitFor(() => expect(result.current.data).toEqual(['project.created', 'task.created']));
+      act(handler);
+      await waitFor(() => expect(result.current.data).toEqual([]));
+    });
+
+    it('clears only the affected personal activity pages when access changes', () => {
+      const personal = ['activity-logs', 42, false, 2];
+      const other = ['activity-logs', 43, false, 1];
+      queryClient.setQueryData(personal, ['old']);
+      queryClient.setQueryData(other, ['other']);
+      const { unmount } = renderHook(() => useRealtimeNotifications({ id: 42 }), {
+        wrapper: createWrapper(queryClient),
+      });
+      const handler = mockChannel.listen.mock.calls.find(
+        ([event]) => event === '.activity.access-changed',
+      )?.[1] as () => void;
+
+      handler();
+
+      expect(queryClient.getQueryData(personal)).toBeUndefined();
+      expect(queryClient.getQueryData(other)).toEqual(['other']);
+      unmount();
+      expect(mockChannel.stopListening).toHaveBeenCalledWith('.activity.access-changed', handler);
     });
 
     it('invalidates queries, triggers callback, and displays toast upon event', async () => {
