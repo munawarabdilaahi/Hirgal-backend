@@ -3,6 +3,7 @@
 namespace Tests\Feature\Appointments;
 
 use App\Enums\ParticipantStatus;
+use App\Events\ActivityChanged;
 use App\Models\ActivityLog;
 use App\Models\Appointment;
 use App\Models\AppointmentParticipant;
@@ -20,6 +21,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\SendQueuedNotifications;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -27,14 +29,24 @@ class AppointmentApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_appointment_creation_and_deletion_appear_in_personal_activity(): void
+    public function test_appointment_changes_refresh_personal_activity(): void
     {
-        $actor = $this->userWithPermissions(['appointments.create', 'appointments.view', 'appointments.delete']);
+        Event::fake([ActivityChanged::class]);
+        $actor = $this->userWithPermissions(['appointments.create', 'appointments.view', 'appointments.update', 'appointments.delete']);
+        User::factory()->create();
         $this->actingAs($actor, 'sanctum');
 
         $uuid = $this->postJson('/api/v1/appointments', $this->payload())
             ->assertCreated()->json('data.appointment.uuid');
+        $this->putJson('/api/v1/appointments/'.$uuid, ['title' => 'Revised meeting'])->assertSuccessful();
         $this->deleteJson('/api/v1/appointments/'.$uuid)->assertSuccessful();
+        Event::assertDispatchedTimes(ActivityChanged::class, 3);
+        foreach (Event::dispatched(ActivityChanged::class) as [$event]) {
+            $this->assertSame(['private-users.'.$actor->id], array_column($event->broadcastOn(), 'name'));
+            $this->assertSame([], $event->broadcastWith());
+        }
+        $this->getJson('/api/v1/activity-logs/my?action=appointment.updated')->assertOk()
+            ->assertJsonPath('data.0.action', 'appointment.updated');
 
         $this->getJson('/api/v1/activity-logs/my?action=appointment.created')->assertOk()
             ->assertJsonPath('data.0.action', 'appointment.created');

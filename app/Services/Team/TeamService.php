@@ -135,9 +135,14 @@ class TeamService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateTeam(Team $team, array $data): Team
+    public function updateTeam(User $actor, Team $team, array $data): Team
     {
-        return $this->updateTeamAction->execute($team, $data);
+        return DB::transaction(function () use ($actor, $team, $data): Team {
+            $updated = $this->updateTeamAction->execute($team, $data);
+            $this->activityLogger->record('team.updated', $updated, $actor, 'Updated a team.');
+
+            return $updated;
+        });
     }
 
     public function deleteTeam(User $actor, Team $team): Team

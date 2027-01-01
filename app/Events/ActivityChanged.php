@@ -19,8 +19,8 @@ class ActivityChanged implements ShouldBroadcastNow, ShouldDispatchAfterCommit, 
 
     public function __construct(
         private readonly ?int $projectId,
-        private readonly ?int $personalCreatorId,
-        private readonly string $permission,
+        private readonly ?int $personalUserId,
+        private readonly ?string $permission = null,
     ) {}
 
     /** @return list<PrivateChannel> */
@@ -30,14 +30,14 @@ class ActivityChanged implements ShouldBroadcastNow, ShouldDispatchAfterCommit, 
             ->where('slug', UserRole::SystemAdmin->value)
             ->orWhereHas('permissions', fn (Builder $permissions) => $permissions->where('slug', 'audit.view')));
 
-        if ($this->projectId !== null) {
+        if ($this->projectId !== null && $this->permission !== null) {
             $users->orWhere(fn (Builder $participants) => $participants
                 ->whereHas('roles.permissions', fn (Builder $permissions) => $permissions->where('slug', $this->permission))
                 ->where(fn (Builder $scope) => $scope
                     ->whereIn('id', Project::withTrashed()->whereKey($this->projectId)->select('owner_id'))
                     ->orWhereIn('id', ProjectMember::query()->where('project_id', $this->projectId)->select('user_id'))));
-        } elseif ($this->personalCreatorId !== null) {
-            $users->orWhere('id', $this->personalCreatorId);
+        } elseif ($this->personalUserId !== null) {
+            $users->orWhere('id', $this->personalUserId);
         }
 
         return $users->pluck('id')->map(fn (int $id): PrivateChannel => new PrivateChannel('users.'.$id))->all();

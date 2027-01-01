@@ -5,6 +5,7 @@ namespace Tests\Feature\Teams;
 use App\Enums\ProjectMemberRole;
 use App\Enums\TeamMemberRole;
 use App\Enums\UserRole;
+use App\Events\ActivityChanged;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\ProjectTeam;
@@ -16,6 +17,7 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -262,10 +264,16 @@ class TeamManagementTest extends TestCase
         $this->assertDatabaseHas('activity_logs', ['action' => 'team.deleted', 'user_id' => $this->admin->id, 'subject_id' => $team->id]);
     }
 
-    public function test_team_creation_appears_in_personal_activity(): void
+    public function test_team_changes_refresh_personal_activity(): void
     {
         $headers = $this->auth($this->admin, 'admin');
-        $this->postJson('/api/v1/teams', ['name' => 'Audit verification'], $headers)->assertCreated();
+        Event::fake([ActivityChanged::class]);
+        $uuid = $this->postJson('/api/v1/teams', ['name' => 'Audit verification'], $headers)->assertCreated()->json('data.uuid');
+        $this->putJson('/api/v1/teams/'.$uuid, ['name' => 'Revised team'], $headers)->assertOk();
+        $this->deleteJson('/api/v1/teams/'.$uuid, [], $headers)->assertOk();
+        Event::assertDispatchedTimes(ActivityChanged::class, 3);
+        $this->getJson('/api/v1/activity-logs/my?action=team.updated', $headers)->assertOk()
+            ->assertJsonPath('data.0.action', 'team.updated');
 
         $this->getJson('/api/v1/activity-logs/my?action=team.created', $headers)->assertOk()
             ->assertJsonPath('data.0.action', 'team.created');
