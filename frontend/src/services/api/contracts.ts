@@ -239,6 +239,24 @@ export type ProjectPriority = 'urgent' | 'high' | 'medium' | 'low';
 export type ProjectMemberRoleName = 'owner' | 'lead' | 'member' | 'viewer';
 export type TeamMemberRoleName = 'leader' | 'member';
 
+export type ApiTaskStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'cancelled';
+
+export interface ApiDashboardTasks {
+  by_status: Record<ApiTaskStatus, number>;
+  due_today: number;
+  overdue: number;
+  overdue_by_age: { week: number; month: number; older: number };
+  deadlines: { date: string; count: number }[];
+  weekly_completed: { week_start: string; count: number }[];
+  needs_action: { uuid: string; title: string; status: ApiTaskStatus; due_date: string | null; project: string | null }[];
+}
+
+export interface ApiDashboardSummary {
+  today: string;
+  active_projects: number | null;
+  tasks: ApiDashboardTasks | null;
+}
+
 export interface ApiTaskProgress {
   done: number;
   open: number;

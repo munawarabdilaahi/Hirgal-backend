@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\Auth\AccountSettingsController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\InvitationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordController;
+use App\Http\Controllers\Api\V1\Dashboard\DashboardController;
 use App\Http\Controllers\Api\V1\Habits\HabitController;
 use App\Http\Controllers\Api\V1\Habits\HabitLogController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -281,6 +282,9 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{task}/assign', [TaskAssignmentController::class, 'store'])->name('api.v1.tasks.assign');
             Route::delete('/{task}/assignees/{user}', [TaskAssignmentController::class, 'destroy'])->name('api.v1.tasks.unassign');
         });
+
+        // Dashboard summary
+        Route::get('/dashboard/summary', DashboardController::class)->name('api.v1.dashboard.summary');
 
         // Activity Audit (Phase 9). Read-only; audit records are append-only
         // and have no create/update/delete endpoints by design.

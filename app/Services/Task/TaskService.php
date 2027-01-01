@@ -125,12 +125,14 @@ class TaskService
     }
 
     /**
-     * @param  array<string, mixed>  $filters
+     * Tasks the actor may see: everything in their projects plus their own personal tasks.
+     * Lists, reports, search and the dashboard all start here so their numbers agree.
+     *
      * @return Builder<Task>
      */
-    private function taskQuery(User $actor, array $filters): Builder
+    public function visibleTasks(User $actor): Builder
     {
-        $query = Task::query()->with(self::EAGER)
+        return Task::query()
             ->where(function (Builder $query) use ($actor): void {
                 $query->where(fn (Builder $personal) => $personal->whereNull('project_id')->where('creator_id', $actor->id));
 
@@ -145,6 +147,15 @@ class TaskService
                     }
                 });
             });
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Task>
+     */
+    private function taskQuery(User $actor, array $filters): Builder
+    {
+        $query = $this->visibleTasks($actor)->with(self::EAGER);
 
         if (! empty($filters['project'])) {
             $project = $this->projectService->resolveScopedProject((string) $filters['project'], $actor);

@@ -35,6 +35,7 @@ import { apiClient } from '@/services/api/apiClient';
 import { projectApi } from '@/services/api/projectApi';
 import type { ApiDirectoryUser, ApiSuccess, ApiUser } from '@/services/api/contracts';
 import { invalidateTaskData } from './task-queries';
+import { countWorkload, type TaskStatus } from './task-workload';
 import { TaskAgenda, TaskSummary, type TaskListResponse, type TaskSchedule } from './TaskAgenda';
 import { TaskBoard } from './TaskBoard';
 import { NewTaskDialog } from './NewTaskDialog';
@@ -44,8 +45,6 @@ import { TaskFiles } from './TaskFiles';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
 
 export { statuses } from './task-status';
-
-type TaskStatus = keyof typeof statuses;
 
 /** A named ChoiceSelect cannot offer an empty value. */
 const noMilestone = 'none';
@@ -111,6 +110,7 @@ export function TasksView({ user, assignedToMe = false, closeCreateDialog, proje
   const [onlyMine, setOnlyMine] = useState(false);
   const [agendaOpen, setAgendaOpen] = useState<Partial<Record<keyof TaskSchedule, boolean>>>({});
   const assignee = assignedToMe || onlyMine ? user?.id : undefined;
+  const today = formatZonedTime(Date.now(), user?.timezone || 'UTC').slice(0, 10);
   const listParams = {
     assignee, status: status || undefined, sort_by: sortBy, sort_direction: sortDirection,
     ...(searchTerm ? { search: searchTerm } : {}),
@@ -310,7 +310,7 @@ export function TasksView({ user, assignedToMe = false, closeCreateDialog, proje
             { title: 'In review', description: 'On this page', icon: Eye, color: 'text-warning', value: tasks.data.data.filter((task) => task.status === 'in_review').length },
             { title: 'Completed', description: 'On this page', icon: CheckCircle2, color: 'text-success', value: tasks.data.data.filter((task) => task.status === 'done').length },
           ]} />
-          {tasks.data.data.length > 0 ? <TaskWorkload visiblePage tasks={tasks.data.data} today={new Intl.DateTimeFormat('sv-SE', { timeZone: user?.timezone || undefined, dateStyle: 'short' }).format(new Date())} /> : null}
+          {tasks.data.data.length > 0 ? <TaskWorkload visiblePage workload={countWorkload(tasks.data.data, today)} today={today} /> : null}
         </>
       ) : null}
       {createTaskForm}

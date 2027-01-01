@@ -39,7 +39,10 @@ export function useSaveProject(uuid?: string) {
   return useMutation({
     mutationFn: (request: SaveProjectRequest) => uuid ? projectApi.update(uuid, request) : projectApi.create(request),
     onSuccess: async (project) => {
-      await queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: projectKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['tasks', 'dashboard'] }),
+      ]);
       queryClient.setQueryData(projectKeys.detail(project.uuid), project);
     },
   });
@@ -58,6 +61,7 @@ export function useProjectAction(action: 'archive' | 'remove') {
     onSuccess: async (_result, uuid) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: projectKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['tasks', 'dashboard'] }),
         ...(action === 'remove' ? [queryClient.invalidateQueries({ queryKey: ['teams'] })] : []),
       ]);
       if (action === 'remove') queryClient.removeQueries({ queryKey: projectKeys.detail(uuid) });
