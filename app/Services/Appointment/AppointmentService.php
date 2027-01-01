@@ -73,7 +73,7 @@ class AppointmentService
             $query->where('status', $filters['status']);
         }
 
-        return $query->orderBy('start_time')->paginate((int) ($filters['per_page'] ?? 15));
+        return $query->orderBy('start_time')->orderBy('id')->paginate((int) ($filters['per_page'] ?? 15));
     }
 
     public function resolveVisible(string $uuid, User $actor): Appointment

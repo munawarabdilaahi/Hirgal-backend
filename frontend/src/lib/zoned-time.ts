@@ -30,3 +30,13 @@ export function zonedTimestamp(date: string, time: string, timeZone: string): st
   }
   return null;
 }
+
+/** The instant a calendar date begins in the zone; some zones skip midnight when clocks change. */
+export function startOfDay(date: string, timeZone: string): string {
+  const start = zonedTimestamp(date, '00:00', timeZone) ?? zonedTimestamp(date, '01:00', timeZone) ?? `${date}T00:00:00Z`;
+  return new Date(start).toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+export function timeZoneLabel(timeZone: string): string {
+  return timeZone.replace(/_/g, ' ');
+}
