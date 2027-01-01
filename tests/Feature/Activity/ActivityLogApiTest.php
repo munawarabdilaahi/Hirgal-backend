@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Enums\ProjectMemberRole;
 use App\Enums\UserRole;
 use App\Events\ActivityAccessChanged;
+use App\Events\ActivityChanged;
 use App\Models\ActivityLog;
 use App\Models\Appointment;
 use App\Models\Permission;
@@ -129,6 +130,32 @@ class ActivityLogApiTest extends TestCase
         }
     }
 
+    public function test_lifecycle_refresh_is_private_and_rechecks_membership(): void
+    {
+        Event::fake([ActivityChanged::class]);
+        $project = Project::factory()->for($this->admin, 'owner')->create();
+        $membership = ProjectMember::factory()->for($project)->for($this->member)->create();
+        $task = Task::factory()->for($project)->create();
+        $this->userWithPermissions(['projects.view', 'tasks.view']);
+        $logger = app(ActivityLogger::class);
+        foreach (['created', 'updated', 'status_changed', 'deleted'] as $action) {
+            $logger->recordForProject($project, 'project.'.$action, $project, 'Project', $this->admin);
+            $logger->recordForProject($project, 'task.'.$action, $task, 'Task', $this->admin);
+        }
+        Event::assertDispatchedTimes(ActivityChanged::class, 8);
+        foreach (Event::dispatched(ActivityChanged::class) as [$event]) {
+            $this->assertSame('activity.changed', $event->broadcastAs());
+            $this->assertSame([], $event->broadcastWith());
+            $this->assertEqualsCanonicalizing(['private-users.'.$this->admin->id, 'private-users.'.$this->member->id], array_column($event->broadcastOn(), 'name'));
+        }
+        $project->delete();
+        $this->actingAs($this->member, 'sanctum')->getJson('/api/v1/activity-logs/my')
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.action', 'project.deleted');
+        $membership->delete();
+        $this->assertSame(['private-users.'.$this->admin->id], array_column($event->broadcastOn(), 'name'));
+        $this->getJson('/api/v1/activity-logs/my')->assertJsonPath('meta.total', 0);
+    }
+
     public function test_member_timeline_includes_only_lifecycle_events_with_current_resource_access(): void
     {
         $shared = Project::factory()->for($this->admin, 'owner')->create();
@@ -146,16 +173,19 @@ class ActivityLogApiTest extends TestCase
         $taskEvent = $logger->record('task.updated', $sharedTask, $this->admin, 'Shared task');
         $logger->record('project.created', $private, $this->admin, 'Private project');
         $logger->record('task.created', $privateTask, $this->member, 'Formerly accessible task');
-        $logger->record('task.deleted', $deletedTask, $this->admin, 'Deleted task');
+        $deletedEvent = $logger->record('task.deleted', $deletedTask, $this->admin, 'Deleted task');
         $logger->record('project.private_event', $shared, $this->admin, 'Private audit event');
 
         $this->actingAs($this->member, 'sanctum')
             ->getJson('/api/v1/activity-logs/my?per_page=1')
             ->assertOk()
-            ->assertJsonPath('meta.total', 2)
-            ->assertJsonPath('data.0.id', $taskEvent->id);
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('data.0.id', $deletedEvent->id);
 
         $this->getJson('/api/v1/activity-logs/my?per_page=1&page=2')
+            ->assertJsonPath('data.0.id', $taskEvent->id);
+
+        $this->getJson('/api/v1/activity-logs/my?per_page=1&page=3')
             ->assertOk()
             ->assertJsonPath('data.0.id', $projectEvent->id);
 

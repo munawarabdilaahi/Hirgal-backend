@@ -147,6 +147,28 @@ describe('useRealtimeNotifications', () => {
       await waitFor(() => expect(result.current.data).toEqual([]));
     });
 
+    it('refreshes open personal, system and project feeds without a reload', async () => {
+      const fetchActivity = vi.fn().mockResolvedValue(['created']);
+      const { result, unmount } = renderHook(() => {
+        useRealtimeNotifications({ id: 42 });
+        const personal = useQuery({ queryKey: ['activity-logs', 42, false, 1], queryFn: fetchActivity });
+        const system = useQuery({ queryKey: ['activity-logs', 42, true, 1], queryFn: fetchActivity });
+        const project = useQuery({ queryKey: ['projects', 'activity', 'demo', 1], queryFn: fetchActivity });
+        return [personal.data, system.data, project.data];
+      }, { wrapper: createWrapper(queryClient) });
+      const handler = mockChannel.listen.mock.calls.find(
+        ([event]) => event === '.activity.changed',
+      )?.[1] as () => void;
+      await waitFor(() => expect(result.current).toEqual(Array(3).fill(['created'])));
+      for (const action of ['updated', 'deleted']) {
+        fetchActivity.mockResolvedValue([action]);
+        act(handler);
+        await waitFor(() => expect(result.current).toEqual(Array(3).fill([action])));
+      }
+      unmount();
+      expect(mockChannel.stopListening).toHaveBeenCalledWith('.activity.changed', handler);
+    });
+
     it('clears only the affected personal activity pages when access changes', () => {
       const personal = ['activity-logs', 42, false, 2];
       const other = ['activity-logs', 43, false, 1];

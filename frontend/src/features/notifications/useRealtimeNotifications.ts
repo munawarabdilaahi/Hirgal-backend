@@ -151,14 +151,18 @@ export function useRealtimeNotifications(
       void queryClient.resetQueries(personalActivity);
     };
 
-    channel.subscribed(() => {
-      void queryClient.invalidateQueries(personalActivity);
-    });
+    const refreshActivity = () => {
+      void queryClient.invalidateQueries({ queryKey: ['activity-logs', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['projects', 'activity'] });
+    };
+    channel.subscribed(refreshActivity);
+    channel.listen('.activity.changed', refreshActivity);
     channel.listen('.activity.access-changed', refreshAccess);
     channel.listen('.notification.created', handleIncomingNotification);
     channel.notification(handleIncomingNotification);
 
     return () => {
+      channel.stopListening('.activity.changed', refreshActivity);
       channel.stopListening('.activity.access-changed', refreshAccess);
       channel.stopListening('.notification.created', handleIncomingNotification);
       echo.leave(channelName);

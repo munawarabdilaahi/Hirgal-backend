@@ -11,9 +11,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class ActivityLogService
 {
-    private const PROJECT_ACTIONS = ['project.created', 'project.updated', 'project.deleted'];
+    public const PROJECT_ACTIONS = ['project.created', 'project.updated', 'project.status_changed', 'project.deleted'];
 
-    private const TASK_ACTIONS = ['task.created', 'task.updated', 'task.deleted'];
+    public const TASK_ACTIONS = ['task.created', 'task.updated', 'task.status_changed', 'task.deleted'];
 
     /**
      * System-wide audit timeline for actors holding the audit.view ability.
@@ -54,18 +54,22 @@ class ActivityLogService
                     $visible->orWhere(fn (Builder $logs) => $logs
                         ->where('subject_type', Project::class)
                         ->whereIn('action', self::PROJECT_ACTIONS)
-                        ->whereIn('subject_id', Project::query()->forParticipant($user)->select('id')));
+                        ->whereIn('subject_id', Project::withTrashed()->forParticipant($user)
+                            ->where(fn (Builder $project) => $project->whereNull('deleted_at')->orWhere('activity_logs.action', 'project.deleted'))
+                            ->select('id')));
                 }
 
-                $tasks = Task::query()->where(function (Builder $accessibleTasks) use ($user): void {
-                    $accessibleTasks->where(fn (Builder $personalTasks) => $personalTasks
-                        ->whereNull('project_id')
-                        ->where('creator_id', $user->id));
+                $tasks = Task::withTrashed()
+                    ->where(fn (Builder $task) => $task->whereNull('deleted_at')->orWhere('activity_logs.action', 'task.deleted'))
+                    ->where(function (Builder $accessibleTasks) use ($user): void {
+                        $accessibleTasks->where(fn (Builder $personalTasks) => $personalTasks
+                            ->whereNull('project_id')
+                            ->where('creator_id', $user->id));
 
-                    if ($user->hasPermission('tasks.view')) {
-                        $accessibleTasks->orWhereHas('project', fn (Builder $projects) => $projects->forParticipant($user));
-                    }
-                });
+                        if ($user->hasPermission('tasks.view')) {
+                            $accessibleTasks->orWhereHas('project', fn (Builder $projects) => $projects->forParticipant($user));
+                        }
+                    });
 
                 $visible->orWhere(fn (Builder $logs) => $logs
                     ->where('subject_type', Task::class)
