@@ -45,8 +45,8 @@ export function AddUserDialog() {
       {open && (
         <FormDialog title="Add user" description="Create an active Member account with an initial password." pending={createUser.isPending} onClose={() => setOpen(false)}>
           <form className="grid gap-4" onSubmit={submit}>
-            {createUser.isError && Object.keys(errors).length === 0 && (
-              <Alert role="alert" variant="destructive">{getSafeErrorMessage(createUser.error)}</Alert>
+            {createUser.isError && (errors.workspace || Object.keys(errors).length === 0) && (
+              <Alert role="alert" variant="destructive">{errors.workspace ?? getSafeErrorMessage(createUser.error)}</Alert>
             )}
             <FormField label="Full name" htmlFor="new-user-name" error={errors.name} required>
               {(props) => <Input {...props} name="name" autoComplete="name" maxLength={255} required />}

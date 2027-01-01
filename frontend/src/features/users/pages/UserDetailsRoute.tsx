@@ -71,7 +71,7 @@ function mutationErrorDescription(error: unknown): string {
     }
 
     if (error.status === 422) {
-      return 'Some user details were rejected. Review the highlighted fields.';
+      return getApiValidationErrors(error).workspace ?? 'Some user details were rejected. Review the highlighted fields.';
     }
 
     if (error.status === 500) {
