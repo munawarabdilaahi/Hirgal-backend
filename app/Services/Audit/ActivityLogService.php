@@ -84,6 +84,20 @@ class ActivityLogService
     }
 
     /**
+     * Timeline of one project; callers must have authorized access to it.
+     * Task and file entries are left out for actors who may not view tasks.
+     */
+    public function projectTimeline(User $actor, Project $project): LengthAwarePaginator
+    {
+        return ActivityLog::query()
+            ->with('user:id,name')
+            ->where('project_id', $project->id)
+            ->when($actor->cannot('viewAny', Task::class), fn (Builder $query) => $query->where('action', 'not like', 'task.%'))
+            ->orderByDesc('id')
+            ->paginate(20);
+    }
+
+    /**
      * @param  Builder<ActivityLog>  $query
      * @param  array<string, mixed>  $filters
      * @return Builder<ActivityLog>

@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from 'react';
 import { statuses } from '@/features/tasks/task-status';
-import type { Task } from '@/features/tasks/TasksRoute';
+import type { TaskStatus, TaskWorkloadCounts } from '@/features/tasks/task-workload';
 import './overview-motion.css';
 
 const workloadStatuses = [
@@ -12,39 +12,27 @@ const workloadStatuses = [
   { status: 'cancelled', color: 'var(--destructive)' },
 ] as const;
 
-export function TaskWorkload({ tasks, today, project = false, visiblePage = false }: { tasks: Task[]; today: string; project?: boolean; visiblePage?: boolean }) {
+export function TaskWorkload({ workload, today, project = false, visiblePage = false }: { workload: TaskWorkloadCounts; today: string; project?: boolean; visiblePage?: boolean }) {
   const [hoverDay, setHoverDay] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
-  const [hoverStatus, setHoverStatus] = useState<Task['status'] | null>(null);
-  const [selectedStatus, setSelectedStatus] = useState<Task['status'] | null>(null);
-  const counts = new Map<Task['status'], number>();
-  const due = new Map<string, number>();
-  for (const task of tasks) {
-    counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
-    if (task.due_date && task.status !== 'done' && task.status !== 'cancelled') {
-      const date = task.due_date.slice(0, 10);
-      due.set(date, (due.get(date) ?? 0) + 1);
-    }
-  }
+  const [hoverStatus, setHoverStatus] = useState<TaskStatus | null>(null);
+  const [selectedStatus, setSelectedStatus] = useState<TaskStatus | null>(null);
+  const total = Object.values(workload.byStatus).reduce((sum, count) => sum + count, 0);
+  const share = (count: number) => total ? Math.round(count / total * 100) : 0;
 
   const dateLabel = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(`${today}T00:00:00Z`);
-    date.setUTCDate(date.getUTCDate() + index - 3);
-    const key = date.toISOString().slice(0, 10);
-    return { key, label: dateLabel.format(date), count: due.get(key) ?? 0 };
-  });
+  const days = workload.deadlines.map(({ date, count }) => ({ key: date, label: dateLabel.format(new Date(`${date}T00:00:00Z`)), count }));
   const maximum = Math.max(1, ...days.map((day) => day.count));
   const points = days.map((day, index) => ({ x: index / 6 * 100, y: (1 - day.count / maximum) * 100 }));
   const coordinates = points.map(({ x, y }) => `${x}% min(${y}%, calc(100% - 2px))`);
   const lowerEdge = [...points].reverse().map(({ x, y }) => `${x}% min(calc(${y}% + 2px), 100%)`);
   let offset = 0;
   const slices = workloadStatuses.flatMap(({ status, color }) => {
-    const count = counts.get(status) ?? 0;
+    const count = workload.byStatus[status];
     if (!count) return [];
 
     const start = offset;
-    offset += count / tasks.length * 100;
+    offset += count / total * 100;
     return [{ status, color, start, end: offset }];
   });
   const segments = slices.map(({ color, start, end }) => `${color} ${start}% ${end}%`);
@@ -52,11 +40,11 @@ export function TaskWorkload({ tasks, today, project = false, visiblePage = fals
   const activeDay = activeDayIndex === null ? undefined : days[activeDayIndex];
   const activePoint = activeDayIndex === null ? undefined : points[activeDayIndex];
   const activeStatus = hoverStatus ?? selectedStatus;
-  const activeCount = activeStatus ? counts.get(activeStatus) ?? 0 : tasks.length;
-  const activeShare = Math.round(activeCount / tasks.length * 100);
+  const activeCount = activeStatus ? workload.byStatus[activeStatus] : total;
+  const activeShare = share(activeCount);
   const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 
-  function statusAtPointer(event: PointerEvent<HTMLDivElement>): Task['status'] | null {
+  function statusAtPointer(event: PointerEvent<HTMLDivElement>): TaskStatus | null {
     const bounds = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - bounds.left - bounds.width / 2;
     const y = event.clientY - bounds.top - bounds.height / 2;
@@ -145,7 +133,7 @@ export function TaskWorkload({ tasks, today, project = false, visiblePage = fals
             {workloadStatuses.map(({ status, color }) => (
               <li key={status}>
                 <button
-                  aria-label={`${statuses[status]}: ${counts.get(status) ?? 0} tasks, ${Math.round((counts.get(status) ?? 0) / tasks.length * 100)} percent`}
+                  aria-label={`${statuses[status]}: ${workload.byStatus[status]} tasks, ${share(workload.byStatus[status])} percent`}
                   aria-pressed={selectedStatus === status}
                   className={`dashboard-status-button flex w-full items-center gap-2 rounded-md px-2 py-1 text-left ${activeStatus === status ? 'bg-muted' : ''}`}
                   onBlur={() => setHoverStatus(null)}
@@ -160,7 +148,7 @@ export function TaskWorkload({ tasks, today, project = false, visiblePage = fals
                 >
                   <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
                   <span className="flex-1 text-muted-foreground">{statuses[status]}</span>
-                  <span className="font-medium tabular-nums">{activeStatus === status ? `${activeCount} · ${activeShare}%` : counts.get(status) ?? 0}</span>
+                  <span className="font-medium tabular-nums">{activeStatus === status ? `${activeCount} · ${activeShare}%` : workload.byStatus[status]}</span>
                 </button>
               </li>
             ))}

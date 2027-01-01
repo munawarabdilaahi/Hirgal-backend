@@ -8,18 +8,20 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, ChevronRight, ClipboardCheck, Clock, FolderKanban, ListTodo, Plus, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { getSafeErrorMessage } from '@/features/auth/auth-validation';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasAnyPermission, hasPermission } from '@/features/auth/permissions';
-import { useProjects } from '@/features/projects/project-queries';
-import { statuses, type Task } from '@/features/tasks/TasksRoute';
+import { statuses } from '@/features/tasks/task-status';
 import type { Appointment } from '@/features/appointments/AppointmentsRoute';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiPaginatedResponse, ApiUser } from '@/services/api/contracts';
 import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
+import { TaskProgress } from '@/components/layout/TaskProgress';
 import { TaskWorkload } from '@/components/layout/TaskWorkload';
+import { dashboardApi } from '@/services/api/dashboardApi';
 
 export function DashboardRoute() {
   const { user } = useAuth();
@@ -36,25 +38,10 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
   const now = new Date();
   const timeZone = user.timezone || undefined;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone, dateStyle: 'short' }).format(now);
-  const projects = useProjects({ status: 'active', per_page: 1 }, canViewProjects);
-  const tasks = useQuery({
+  const summary = useQuery({
     queryKey: ['tasks', 'dashboard', user.id],
-    enabled: canViewTasks,
-    queryFn: async ({ signal }) => {
-      const assignedTasks: Task[] = [];
-      let page = 1;
-      let lastPage: number;
-      do {
-        const { data } = await apiClient.get<ApiPaginatedResponse<Task>>('/tasks', {
-          params: { assignee: user.id, page, per_page: 100, sort_by: 'due_date', sort_direction: 'asc' },
-          signal,
-        });
-        assignedTasks.push(...data.data);
-        lastPage = data.meta.last_page;
-        page++;
-      } while (page <= lastPage);
-      return assignedTasks;
-    },
+    enabled: canViewProjects || canViewTasks,
+    queryFn: dashboardApi.summary,
   });
   const appointments = useQuery({
     queryKey: ['appointments', 'dashboard', user.id],
@@ -82,18 +69,15 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
     },
   });
 
-  const openTasks = tasks.isSuccess ? tasks.data.filter((task) => task.status !== 'done' && task.status !== 'cancelled') : undefined;
-  const isOverdue = (task: Task) => Boolean(task.due_date && task.due_date.slice(0, 10) < today);
-  const actionTasks = openTasks?.filter((task) => task.status !== 'backlog' || (task.due_date && task.due_date.slice(0, 10) <= today))
-    .sort((first, second) => (first.due_date ?? '9999').localeCompare(second.due_date ?? '9999')).slice(0, 6);
+  const tasks = summary.data?.tasks;
   const nextAppointment = appointments.isSuccess
     ? appointments.data.find((item) => new Date(item.start_time) >= now)
     : undefined;
   const metrics = [
-    { visible: canViewProjects, pending: projects.isPending, title: 'Active projects', description: 'Projects you can access', value: projects.isSuccess ? projects.data.meta.total : undefined, icon: FolderKanban, color: 'text-primary' },
-    { visible: canViewTasks, pending: tasks.isPending, title: 'Due today', description: 'Open tasks assigned to you', value: openTasks?.filter((task) => task.due_date?.slice(0, 10) === today).length, icon: Clock, color: 'text-info' },
-    { visible: canViewTasks, pending: tasks.isPending, title: 'Overdue tasks', description: 'Assigned tasks past their due date', value: openTasks?.filter(isOverdue).length, icon: TriangleAlert, color: 'text-warning' },
-    { visible: canViewTasks, pending: tasks.isPending, title: 'Pending reviews', description: 'Your assigned tasks in review', value: openTasks?.filter((task) => task.status === 'in_review').length, icon: ClipboardCheck, color: 'text-success' },
+    { visible: canViewProjects, pending: summary.isPending, title: 'Active projects', description: 'Projects you can access', value: summary.data?.active_projects ?? undefined, icon: FolderKanban, color: 'text-primary' },
+    { visible: canViewTasks, pending: summary.isPending, title: 'Due today', description: 'Open tasks assigned to you', value: tasks?.due_today, icon: Clock, color: 'text-info' },
+    { visible: canViewTasks, pending: summary.isPending, title: 'Overdue tasks', description: 'Assigned tasks past their due date', value: tasks?.overdue, icon: TriangleAlert, color: 'text-warning' },
+    { visible: canViewTasks, pending: summary.isPending, title: 'Pending reviews', description: 'Your assigned tasks in review', value: tasks?.by_status.in_review, icon: ClipboardCheck, color: 'text-success' },
   ].filter((metric) => metric.visible);
 
   return (
@@ -114,9 +98,14 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
       {editor === 'booking' && canAddBooking && <BookingCreateDialog user={user} onClose={() => setEditor(null)} />}
 
       <OverviewMetrics label="Workspace overview" metrics={metrics} />
-      {canViewProjects && projects.isError && <ErrorState description={getSafeErrorMessage(projects.error)} title="Active project count unavailable" onRetry={() => void projects.refetch()} />}
+      {summary.isError && <ErrorState description={getSafeErrorMessage(summary.error)} title="Could not load your summary" onRetry={() => void summary.refetch()} />}
 
-      {canViewTasks && tasks.isSuccess && tasks.data.length > 0 && <TaskWorkload tasks={tasks.data} today={today} />}
+      {summary.data && tasks && Object.values(tasks.by_status).some((count) => count > 0) && (
+        <>
+          <TaskWorkload workload={{ byStatus: tasks.by_status, deadlines: tasks.deadlines }} today={summary.data.today} />
+          <TaskProgress overdue={tasks.overdue} overdueByAge={tasks.overdue_by_age} weeks={tasks.weekly_completed} />
+        </>
+      )}
 
       {canViewAppointments && (
         <section aria-labelledby="next-appointment" className="space-y-3">
@@ -142,22 +131,22 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
         </section>
       )}
 
-      {canViewTasks && (
+      {canViewTasks && !summary.isError && (
         <section aria-labelledby="tasks-needing-action" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="tasks-needing-action" className="flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
               Tasks needing action
-              {actionTasks && <span className="font-normal text-muted-foreground">({actionTasks.length})</span>}
+              {tasks && <span className="font-normal text-muted-foreground">({tasks.needs_action.length})</span>}
             </h2>
             <Link className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline" reloadDocument={Boolean(frontendUrl)} to="/my-work">My work <ArrowRight aria-hidden="true" className="size-3" /></Link>
           </div>
-          {tasks.isError ? <ErrorState description={getSafeErrorMessage(tasks.error)} title="Could not load assigned tasks" onRetry={() => void tasks.refetch()} /> : tasks.isPending ? (
+          {summary.isPending ? (
             <LoadingState label="Loading assigned tasks" rows={3} />
-          ) : actionTasks?.length ? (
+          ) : tasks?.needs_action.length ? (
             <ul className="divide-y rounded-xl border bg-card shadow-xs">
-              {actionTasks.map((task) => {
-                const overdue = isOverdue(task);
-                const dueDate = task.due_date?.slice(0, 10);
+              {tasks.needs_action.map((task) => {
+                const dueDate = task.due_date;
+                const overdue = dueDate !== null && dueDate < summary.data.today;
                 return (
                   <li key={task.uuid}>
                     <Link
@@ -169,10 +158,9 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
                       <ListTodo aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                          <Badge className={overdue ? 'border-destructive/25 bg-destructive/10 text-destructive' : undefined} variant={overdue ? 'outline' : task.status === 'in_progress' ? 'info' : task.status === 'in_review' ? 'warning' : 'secondary'}>
-                            {overdue ? 'Overdue' : statuses[task.status]}
-                          </Badge>
-                          <span className="break-words">{task.project?.name ?? 'Personal task'}</span>
+                          <WorkStatusBadge status={task.status} label={statuses[task.status]} />
+                          {overdue && <Badge className="border-destructive/25 bg-destructive/10 text-destructive" variant="outline">Overdue</Badge>}
+                          <span className="break-words">{task.project ?? 'Personal task'}</span>
                           {dueDate && <time className="whitespace-nowrap" dateTime={dueDate}>Due {dueDate}</time>}
                         </div>
                         <p className="break-words text-sm font-medium leading-tight" id={`task-title-${task.uuid}`}>{task.title}</p>

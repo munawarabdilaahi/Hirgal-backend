@@ -8,6 +8,7 @@ use App\Enums\ProjectStatus;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 
 class CreateProjectAction
@@ -37,6 +38,8 @@ class CreateProjectAction
                 'role' => ProjectMemberRole::Owner,
                 'joined_at' => now(),
             ]);
+
+            app(ActivityLogger::class)->recordForProject($project, 'project.created', $project, "Created project \"{$project->name}\".", $actor);
 
             return $project;
         });

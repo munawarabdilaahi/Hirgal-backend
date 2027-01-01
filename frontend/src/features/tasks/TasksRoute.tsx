@@ -11,6 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/primitives';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
+import { capitalize } from '@/lib/utils';
+import { formatZonedTime } from '@/lib/zoned-time';
 import { useDebouncedValue } from '@/features/users/use-debounced-value';
 import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,19 +30,24 @@ import { LoadingState } from '@/components/feedback/LoadingState';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasPermission } from '@/features/auth/permissions';
 import { getSafeErrorMessage } from '@/features/auth/auth-validation';
+import { useProjectMilestones } from '@/features/projects/project-queries';
 import { apiClient } from '@/services/api/apiClient';
 import { projectApi } from '@/services/api/projectApi';
 import type { ApiDirectoryUser, ApiSuccess, ApiUser } from '@/services/api/contracts';
+import { invalidateTaskData } from './task-queries';
+import { countWorkload, type TaskStatus } from './task-workload';
 import { TaskAgenda, TaskSummary, type TaskListResponse, type TaskSchedule } from './TaskAgenda';
 import { TaskBoard } from './TaskBoard';
 import { NewTaskDialog } from './NewTaskDialog';
 import { TaskAssignmentsDialog } from './TaskAssignmentsDialog';
 import { TaskDiscussion } from './TaskDiscussion';
+import { TaskFiles } from './TaskFiles';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
 
 export { statuses } from './task-status';
 
-type TaskStatus = keyof typeof statuses;
+/** A named ChoiceSelect cannot offer an empty value. */
+const noMilestone = 'none';
 
 const taskRowColumns = 'grid-cols-[minmax(0,1fr)_auto] @min-[48rem]:grid-cols-[minmax(12rem,1fr)_minmax(9rem,0.65fr)_7rem_5.5rem_7rem_1rem]';
 
@@ -60,6 +68,7 @@ export interface Task {
   tags?: string[];
   followers?: ApiDirectoryUser[];
   project: { uuid: string; name: string } | null;
+  milestone?: { uuid: string; title: string } | null;
   parent?: { uuid: string | null; title: string | null };
   assignees: ApiDirectoryUser[];
   creator?: ApiDirectoryUser | null;
@@ -76,7 +85,10 @@ export function TaskCreateDialog({ user, onClose }: { user: ApiUser; onClose: ()
   return <TasksView user={user} closeCreateDialog={onClose} />;
 }
 
-function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: ApiUser | null; assignedToMe?: boolean; closeCreateDialog?: () => void }) {
+/** With a project, the view is locked to it and filters by milestone instead of by project. */
+export function TasksView({ user, assignedToMe = false, closeCreateDialog, project }: {
+  user: ApiUser | null; assignedToMe?: boolean; closeCreateDialog?: () => void; project?: { uuid: string; name: string };
+}) {
   const queryClient = useQueryClient();
   const [referenceDate] = useState(() => new Date());
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -87,26 +99,29 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
   const [sortBy, sortDirection] = sort.split(':');
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const milestoneFilter = project ? searchParams.get('milestone') ?? '' : '';
   const canViewTasks = hasPermission(user, 'tasks.view');
   const selectedTask = closeCreateDialog ? null : searchParams.get('task');
   const detailTrigger = useRef<HTMLButtonElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const [board, setBoard] = useState(false);
-  const [projectFilter, setProjectFilter] = useState('');
+  const [projectFilter, setProjectFilter] = useState(project?.uuid ?? '');
   const [onlyMine, setOnlyMine] = useState(false);
   const [agendaOpen, setAgendaOpen] = useState<Partial<Record<keyof TaskSchedule, boolean>>>({});
   const assignee = assignedToMe || onlyMine ? user?.id : undefined;
+  const today = formatZonedTime(Date.now(), user?.timezone || 'UTC').slice(0, 10);
   const listParams = {
     assignee, status: status || undefined, sort_by: sortBy, sort_direction: sortDirection,
     ...(searchTerm ? { search: searchTerm } : {}),
     ...(priority ? { priority } : {}),
     ...(projectFilter ? { project: projectFilter } : {}),
+    ...(milestoneFilter ? { milestone: milestoneFilter } : {}),
   };
   const tasks = useQuery({
-    queryKey: ['tasks', 'list', user?.id, listParams, page, assignedToMe, board, canViewTasks],
+    queryKey: ['tasks', 'list', user?.id, listParams, page, assignedToMe, canViewTasks],
     queryFn: async () => (await apiClient.get<TaskListResponse>('/tasks', {
-      params: { ...listParams, page, ...(!assignedToMe && canViewTasks ? { with_schedule: 1 } : {}), ...(board ? { with_move_permissions: 1 } : {}) },
+      params: { ...listParams, page, ...(!assignedToMe && canViewTasks ? { with_schedule: 1 } : {}) },
     })).data,
     enabled: Boolean(user) && !closeCreateDialog && taskSearch.trim() === searchTerm && (!assignedToMe || (canViewTasks && assignee !== undefined)),
   });
@@ -120,7 +135,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
       }
       return all;
     },
-    enabled: canViewTasks && !closeCreateDialog && !assignedToMe && hasPermission(user, 'projects.view'),
+    enabled: canViewTasks && !closeCreateDialog && !assignedToMe && !project && hasPermission(user, 'projects.view'),
   });
   const detail = useQuery({
     queryKey: ['tasks', selectedTask],
@@ -128,13 +143,14 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
     enabled: selectedTask !== null,
   });
   const task = detail.data;
+  const milestones = useProjectMilestones(project?.uuid ?? task?.project?.uuid ?? '');
   const canAssign = task?.capabilities?.assign === true;
   const update = useMutation({
     mutationFn: ({ path, method, body }: { path: string; method: 'post' | 'put' | 'delete'; body?: unknown }) =>
       apiClient.request({ url: path, method, data: body }),
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        invalidateTaskData(queryClient),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
     },
@@ -150,11 +166,19 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
   };
   const schedule = tasks.data?.meta.schedule;
 
+  function setMilestoneFilter(uuid: string) {
+    const params = new URLSearchParams(searchParams);
+    if (uuid) params.set('milestone', uuid); else params.delete('milestone');
+    setSearchParams(params, { replace: true, preventScrollReset: true });
+    setPage(1);
+  }
+
   function clearFilters() {
+    if (milestoneFilter) setMilestoneFilter('');
     setTaskSearch('');
     setStatus('');
     setPriority('');
-    setProjectFilter('');
+    setProjectFilter(project?.uuid ?? '');
     setOnlyMine(false);
     setSort('created_at:desc');
     setPage(1);
@@ -198,6 +222,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
           ? { due_date: dueDate || null }
           : {}),
         ...(parent ? { parent: parent.uuid } : {}),
+        ...(fields.has('milestone') ? { milestone: fields.get('milestone') === noMilestone ? null : fields.get('milestone') } : {}),
       },
     }, {
       onSuccess: () => {
@@ -241,7 +266,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
 
   const createTaskForm = editor === 'create' && !assignedToMe && user && (
     <NewTaskDialog actorId={user.id} canViewProjects={hasPermission(user, 'projects.view')} canAssign={hasPermission(user, 'tasks.assign')}
-      initialProjectUuid={projectFilter || undefined}
+      initialProjectUuid={projectFilter || undefined} initialProjectName={project?.name} initialMilestoneUuid={milestoneFilter}
       statuses={statuses} priorities={priorities} onClose={closeEditor} />
   );
   if (closeCreateDialog) return createTaskForm;
@@ -250,9 +275,10 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 sm:gap-5">
       <PageHeader className="items-center">
         <div className="flex flex-wrap items-center gap-3">
-          {!assignedToMe && user && <UserIdentity name={user.name} imageUrl={user.avatar_url} className="[&>div:last-child]:sr-only" />}
+          {!assignedToMe && !project && user && <UserIdentity name={user.name} imageUrl={user.avatar_url} className="[&>div:last-child]:sr-only" />}
           <div className="space-y-1">
-            <h1 ref={pageTitle} tabIndex={-1} className="text-2xl font-semibold tracking-tight">{assignedToMe ? 'My work' : 'Tasks'}</h1>
+            {project ? <h2 ref={pageTitle} tabIndex={-1} className="text-lg font-semibold">Tasks</h2>
+              : <h1 ref={pageTitle} tabIndex={-1} className="text-2xl font-semibold tracking-tight">{assignedToMe ? 'My work' : 'Tasks'}</h1>}
             <p className="max-w-2xl text-sm text-muted-foreground">{assignedToMe ? 'Review and update tasks assigned to you.' :
               new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: user?.timezone ?? 'UTC' }).format(referenceDate)}</p>
           </div>
@@ -278,13 +304,13 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
       </PageHeader>
       {tasks.data ? (
         <>
-          <OverviewMetrics label="Task overview" metrics={[
+          <OverviewMetrics label="Task results overview" metrics={[
             { title: 'Matching tasks', description: 'Across all result pages', icon: List, color: 'text-primary', value: tasks.data.meta.total },
             { title: 'In progress', description: 'On this page', icon: Columns3, color: 'text-info', value: tasks.data.data.filter((task) => task.status === 'in_progress').length },
             { title: 'In review', description: 'On this page', icon: Eye, color: 'text-warning', value: tasks.data.data.filter((task) => task.status === 'in_review').length },
             { title: 'Completed', description: 'On this page', icon: CheckCircle2, color: 'text-success', value: tasks.data.data.filter((task) => task.status === 'done').length },
           ]} />
-          {tasks.data.data.length > 0 ? <TaskWorkload visiblePage tasks={tasks.data.data} today={new Intl.DateTimeFormat('sv-SE', { timeZone: user?.timezone || undefined, dateStyle: 'short' }).format(new Date())} /> : null}
+          {tasks.data.data.length > 0 ? <TaskWorkload visiblePage workload={countWorkload(tasks.data.data, today)} today={today} /> : null}
         </>
       ) : null}
       {createTaskForm}
@@ -305,18 +331,25 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
               </ChoiceSelect>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
-              Project
-              <ChoiceSelect aria-label="Filter by project" disabled={!filterProjects.data?.length} value={projectFilter}
-                onValueChange={(value) => { setProjectFilter(value); setPage(1); }}>
-                <ChoiceOption value="">All projects</ChoiceOption>
-                {filterProjects.data?.map((item) => <ChoiceOption key={item.uuid} value={item.uuid}>{item.name}</ChoiceOption>)}
-              </ChoiceSelect>
+              {project ? 'Milestone' : 'Project'}
+              {project ? (
+                <ChoiceSelect aria-label="Filter by milestone" disabled={!milestones.data?.length} value={milestoneFilter} onValueChange={setMilestoneFilter}>
+                  <ChoiceOption value="">All milestones</ChoiceOption>
+                  {milestones.data?.map((item) => <ChoiceOption key={item.uuid} value={item.uuid}>{item.title}</ChoiceOption>)}
+                </ChoiceSelect>
+              ) : (
+                <ChoiceSelect aria-label="Filter by project" disabled={!filterProjects.data?.length} value={projectFilter}
+                  onValueChange={(value) => { setProjectFilter(value); setPage(1); }}>
+                  <ChoiceOption value="">All projects</ChoiceOption>
+                  {filterProjects.data?.map((item) => <ChoiceOption key={item.uuid} value={item.uuid}>{item.name}</ChoiceOption>)}
+                </ChoiceSelect>
+              )}
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
               Priority
               <ChoiceSelect aria-label="Filter by priority" value={priority} onValueChange={(value) => { setPriority(value); setPage(1); }}>
                 <ChoiceOption value="">All priorities</ChoiceOption>
-                {priorities.map((value) => <ChoiceOption className="capitalize" key={value} value={value}>{value}</ChoiceOption>)}
+                {priorities.map((value) => <ChoiceOption key={value} value={value}>{capitalize(value)}</ChoiceOption>)}
               </ChoiceSelect>
             </label>
             <label className="grid min-w-0 gap-1.5 text-xs font-medium text-muted-foreground">
@@ -326,7 +359,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                 <ChoiceOption value="mine">Assigned to me</ChoiceOption>
               </ChoiceSelect>
             </label>
-            <Button variant="outline" disabled={!taskSearch && !status && !priority && !projectFilter && !onlyMine && sort === 'created_at:desc'} onClick={clearFilters}>
+            <Button variant="outline" disabled={!taskSearch && !status && !priority && !milestoneFilter && projectFilter === (project?.uuid ?? '') && !onlyMine && sort === 'created_at:desc'} onClick={clearFilters}>
               <X aria-hidden="true" className="size-4" />Clear
             </Button>
           </div>
@@ -353,7 +386,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
           </ChoiceSelect>
           <ChoiceSelect aria-label="Filter by priority" value={priority} onValueChange={(nextValue) => { setPriority(nextValue); setPage(1); }}>
             <ChoiceOption value="">All priorities</ChoiceOption>
-            {priorities.map((value) => <ChoiceOption className="capitalize" key={value} value={value}>{value}</ChoiceOption>)}
+            {priorities.map((value) => <ChoiceOption key={value} value={value}>{capitalize(value)}</ChoiceOption>)}
           </ChoiceSelect>
           <ChoiceSelect aria-label="Sort tasks" className="@min-[17rem]:col-span-2 @min-[43rem]:col-span-1" value={sort} onValueChange={(nextValue) => { setSort(nextValue); setPage(1); }}>
             <ChoiceOption value="created_at:desc">Newest first</ChoiceOption>
@@ -363,17 +396,20 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
         </div>
       </div>
       )}
-      {tasks.isPending && <LoadingState label="Loading tasks" layout={board ? "board" : "list"} />}
-      {tasks.isError && <ErrorState title="Could not load tasks" description={getSafeErrorMessage(tasks.error)} onRetry={() => void tasks.refetch()} />}
-      {!assignedToMe && canViewTasks && !board && tasks.data ? (
+      {board && canViewTasks && (
+        <TaskBoard actorId={user?.id} params={listParams} statuses={statuses} onOpenTask={openTask}
+          today={formatZonedTime(referenceDate.getTime(), user?.timezone || 'UTC').slice(0, 10)} />
+      )}
+      {!board && tasks.isPending && <LoadingState label="Loading tasks" layout="list" />}
+      {!board && tasks.isError && <ErrorState title="Could not load tasks" description={getSafeErrorMessage(tasks.error)} onRetry={() => void tasks.refetch()} />}
+      {board ? null : !assignedToMe && canViewTasks && tasks.data ? (
         <TaskAgenda actorId={user?.id} key={JSON.stringify(listParams)} params={listParams} schedule={schedule} open={agendaOpen}
           onToggle={(group) => setAgendaOpen((current) => ({ ...current, [group]: !(current[group] ?? group === 'today') }))}
           onOpenTask={openTask} statusLabels={statuses} />
       ) : tasks.data && (
         <>
           {tasks.data.data.length === 0 && <EmptyState title={assignedToMe ? 'No assigned tasks match this view.' : 'No tasks match this view.'} />}
-          {board ? <TaskBoard tasks={tasks.data.data} statuses={statuses} onOpenTask={openTask} /> :
-            tasks.data.data.length > 0 && <div className="@container overflow-hidden rounded-xl border bg-card shadow-card">
+          {tasks.data.data.length > 0 && <div className="@container overflow-hidden rounded-xl border bg-card shadow-card">
             <div className="flex items-center justify-between gap-3 border-b px-3 py-2.5 sm:px-4">
             <h2 className="text-sm font-semibold">{canViewTasks ? 'Task list' : 'Private tasks'}</h2>
               <p className="text-xs tabular-nums text-muted-foreground">
@@ -393,7 +429,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                   <ChevronRight aria-hidden="true" className="row-span-3 size-4 shrink-0 text-muted-foreground @min-[48rem]:order-last @min-[48rem]:row-span-1" />
                   <span id={`task-project-${task.uuid}`} className="text-xs font-normal text-muted-foreground wrap-anywhere @min-[48rem]:text-sm">{task.project?.name ?? 'Personal task'}</span>
                   <span id={`task-meta-${task.uuid}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 @min-[48rem]:contents">
-                    <Badge variant="secondary" className="w-fit">{statuses[task.status]}</Badge>
+                    <WorkStatusBadge status={task.status} label={statuses[task.status]} />
                     <span className="text-xs font-medium capitalize text-muted-foreground"><span className="sr-only">Priority: </span>{task.priority}</span>
                     <span className="text-xs font-normal tabular-nums text-muted-foreground">
                       {task.due_date ? <><span className="@min-[48rem]:sr-only">Due </span><time dateTime={task.due_date}>{task.due_date.slice(0, 10)}</time></> : <span className="hidden @min-[48rem]:inline">No due date</span>}
@@ -518,7 +554,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                           ))}
                         </ChoiceSelect>
                       ) : (
-                        <Badge variant="secondary">{statuses[task.status]}</Badge>
+                        <WorkStatusBadge status={task.status} label={statuses[task.status]} />
                       )}
                     </dd>
                   </div>
@@ -530,6 +566,12 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                     <dt className="mb-1 text-xs text-muted-foreground">Due date</dt>
                     <dd>{task.due_date ? <time dateTime={task.due_date}>{task.due_date.slice(0, 10)}</time> : 'No due date'}</dd>
                   </div>
+                  {task.milestone && (
+                    <div>
+                      <dt className="mb-1 text-xs text-muted-foreground">Milestone</dt>
+                      <dd className="wrap-anywhere">{task.milestone.title}</dd>
+                    </div>
+                  )}
                   {task.start_date && (
                     <div>
                       <dt className="mb-1 text-xs text-muted-foreground">Start date</dt>
@@ -682,6 +724,7 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                     </ul>
                   )}
                 </div>
+                {detail.isSuccess && <TaskFiles key={`files-${task.uuid}`} canUpload={task.capabilities?.update === true} taskUuid={task.uuid} />}
                 {detail.isSuccess && <TaskDiscussion key={task.uuid} taskUuid={task.uuid} />}
                 {!editor && !deleteOpen && update.isError && <p className="text-sm text-destructive" role="alert">{getSafeErrorMessage(update.error)}</p>}
                 {editor === 'edit' && task.capabilities?.update && (
@@ -699,6 +742,15 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
                         <label htmlFor="edit-task-due-date">Due date</label>
                         <DateField id="edit-task-due-date" name="due_date" aria-label="Due date" defaultValue={task.due_date?.slice(0, 10) ?? ''} />
                       </div>
+                      {task.project && (task.milestone || !!milestones.data?.length) && (
+                        <label className="grid gap-2 text-sm font-medium">Milestone
+                          <ChoiceSelect aria-label="Milestone" name="milestone" defaultValue={task.milestone?.uuid ?? noMilestone}>
+                            <ChoiceOption value={noMilestone}>No milestone</ChoiceOption>
+                            {task.milestone && !milestones.data?.some(({ uuid }) => uuid === task.milestone?.uuid) && <ChoiceOption value={task.milestone.uuid}>{task.milestone.title}</ChoiceOption>}
+                            {milestones.data?.map((item) => <ChoiceOption key={item.uuid} value={item.uuid}>{item.title}</ChoiceOption>)}
+                          </ChoiceSelect>
+                        </label>
+                      )}
                       {update.isError && <p role="alert" className="text-sm text-destructive">{getSafeErrorMessage(update.error)}</p>}
                       <TaskPrioritySelect value={task.priority} />
                       <FormDialogActions pending={update.isPending} submitLabel="Save task" />
@@ -739,7 +791,7 @@ function TaskPrioritySelect({ value = 'medium' }: { value?: string | undefined }
   return <label className="grid gap-2 text-sm font-medium">
     Priority
     <ChoiceSelect name="priority" aria-label="Priority" defaultValue={value}>
-      {priorities.map((priority) => <ChoiceOption className="capitalize" key={priority} value={priority}>{priority}</ChoiceOption>)}
+      {priorities.map((priority) => <ChoiceOption key={priority} value={priority}>{capitalize(priority)}</ChoiceOption>)}
     </ChoiceSelect>
   </label>;
 }

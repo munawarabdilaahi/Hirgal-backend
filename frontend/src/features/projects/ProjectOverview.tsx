@@ -4,6 +4,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
 import { TaskWorkload } from '@/components/layout/TaskWorkload';
+import { countWorkload } from '@/features/tasks/task-workload';
 import type { Task } from '@/features/tasks/TasksRoute';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiPaginatedResponse, ApiUser } from '@/services/api/contracts';
@@ -67,7 +68,7 @@ export function ProjectTaskOverview({ projectUuid, user }: { projectUuid: string
         { title: 'Overdue tasks', description: 'Open tasks past their due date', value: open.filter((task) => task.due_date && task.due_date.slice(0, 10) < today).length, icon: TriangleAlert, color: 'text-warning' },
         { title: 'Pending reviews', description: 'Tasks in review', value: open.filter((task) => task.status === 'in_review').length, icon: CircleCheck, color: 'text-success' },
       ]} />
-      {query.data.length > 0 ? <TaskWorkload project tasks={query.data} today={today} /> : null}
+      {query.data.length > 0 ? <TaskWorkload project workload={countWorkload(query.data, today)} today={today} /> : null}
     </>
   );
 }

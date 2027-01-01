@@ -89,6 +89,10 @@ const TasksRoute = lazy(async () => {
   const { TasksRoute: Component } = await import('@/features/tasks/TasksRoute');
   return { default: Component };
 });
+const ReportsRoute = lazy(async () => {
+  const { ReportsRoute: Component } = await import('@/features/reports/ReportsRoute');
+  return { default: Component };
+});
 const AppointmentsRoute = lazy(async () => {
   const { AppointmentsRoute: Component } = await import('@/features/appointments/AppointmentsRoute');
   return { default: Component };
@@ -155,4 +159,5 @@ export function NotificationsPage() { return renderLazyPage(<NotificationsRoute 
 export function ActivityPage() { return renderLazyPage(<ActivityRoute />); }
 export function TasksPage() { return renderLazyPage(<TasksRoute />); }
 export function MyWorkPage() { return renderLazyPage(<TasksRoute assignedToMe />); }
+export function ReportsPage() { return renderLazyPage(<ReportsRoute />); }
 export function AppointmentsPage() { return renderLazyPage(<AppointmentsRoute />); }

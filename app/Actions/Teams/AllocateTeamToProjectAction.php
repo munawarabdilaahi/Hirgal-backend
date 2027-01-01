@@ -8,6 +8,7 @@ use App\Models\ProjectTeam;
 use App\Models\Team;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -43,12 +44,18 @@ class AllocateTeamToProjectAction
                 ]);
             }
 
-            return ProjectTeam::firstOrCreate([
+            $allocation = ProjectTeam::firstOrCreate([
                 'project_id' => $project->id,
                 'team_id' => $team->id,
             ], [
                 'assigned_at' => now(),
             ]);
+
+            if ($allocation->wasRecentlyCreated) {
+                app(ActivityLogger::class)->recordForProject($project, 'project.team_added', $team, "Added team \"{$team->name}\".");
+            }
+
+            return $allocation;
         });
     }
 }

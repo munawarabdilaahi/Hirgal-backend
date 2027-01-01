@@ -1,18 +1,17 @@
-import { useQueries } from '@tanstack/react-query';
 import { CalendarDays, Ellipsis, FolderKanban, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
 import { hasGlobalRole, hasPermission } from '@/features/auth/permissions';
 import { isCalendarDate } from '@/lib/calendar-date';
-import { apiClient } from '@/services/api/apiClient';
-import type { ApiPaginatedResponse, ApiProject, ApiUser } from '@/services/api/contracts';
+import { capitalize } from '@/lib/utils';
+import type { ApiProject, ApiUser } from '@/services/api/contracts';
+import { ProjectProgress } from './ProjectProgress';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-const capitalize = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 
 export function ProjectsTable({ projects, user }: { projects: ApiProject[]; user: ApiUser | null }) {
   return (
@@ -39,8 +38,6 @@ export function ProjectsTable({ projects, user }: { projects: ApiProject[]; user
 }
 
 function ProjectRow({ project, user }: { project: ApiProject; user: ApiUser | null }) {
-  const status = project.status === 'completed' ? 'complete' : project.status === 'active' ? 'active'
-    : project.status === 'paused' || project.status === 'archived' ? 'blocked' : 'planned';
   const priority = project.priority === 'urgent' ? 'destructive' : project.priority === 'high' ? 'warning' : 'secondary';
   const canEdit = hasPermission(user, 'projects.update')
     && (hasGlobalRole(user, 'system-admin') || (user !== null && project.owner?.id === user.id));
@@ -61,9 +58,13 @@ function ProjectRow({ project, user }: { project: ApiProject; user: ApiUser | nu
           </div>
         </div>
       </TableCell>
-      <TableCell><StatusBadge label={capitalize(project.status)} status={status} /></TableCell>
+      <TableCell><WorkStatusBadge status={project.status} /></TableCell>
       <TableCell><Badge variant={priority}>{capitalize(project.priority)}</Badge></TableCell>
-      <TableCell><ProjectProgress uuid={project.uuid} name={project.name} user={user} /></TableCell>
+      <TableCell className="min-w-36">
+        {project.progress
+          ? <ProjectProgress label={`${project.name} progress`} progress={project.progress} />
+          : <span className="whitespace-nowrap text-xs text-muted-foreground">Unavailable</span>}
+      </TableCell>
       <TableCell className="whitespace-nowrap">
         {dueDate && isCalendarDate(dueDate) ? (
           <time className="inline-flex items-center gap-2" dateTime={dueDate}>
@@ -90,40 +91,5 @@ function ProjectRow({ project, user }: { project: ApiProject; user: ApiUser | nu
         </DropdownMenu>
       </TableCell>
     </TableRow>
-  );
-}
-
-function ProjectProgress({ uuid, name, user }: { uuid: string; name: string; user: ApiUser | null }) {
-  const enabled = hasPermission(user, 'tasks.view');
-  const [allTasks, doneTasks] = useQueries({
-    queries: ([undefined, 'done'] as const).map((status) => ({
-      queryKey: ['tasks', 'project-progress', user?.id, uuid, status],
-      enabled,
-      queryFn: async ({ signal }) => {
-        const { data } = await apiClient.get<ApiPaginatedResponse<unknown>>('/tasks', {
-          params: { project: uuid, per_page: 1, status },
-          signal,
-        });
-        return data.meta.total;
-      },
-    })),
-  });
-
-  if (!enabled || allTasks?.isError || doneTasks?.isError) {
-    return <span className="whitespace-nowrap text-xs text-muted-foreground">Unavailable</span>;
-  }
-  if (!allTasks?.isSuccess || !doneTasks?.isSuccess) {
-    return <span className="whitespace-nowrap text-xs text-muted-foreground">Loading…</span>;
-  }
-  if (allTasks.data === 0) return <span className="whitespace-nowrap text-xs text-muted-foreground">No tasks</span>;
-
-  const percent = Math.min(100, Math.round(doneTasks.data / allTasks.data * 100));
-  return (
-    <div className="flex min-w-28 items-center gap-2" title={`${doneTasks.data} of ${allTasks.data} visible tasks done`}>
-      <div aria-label={`Task progress for ${name}`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={percent} className="h-2 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar">
-        <div className="h-full rounded-full bg-primary motion-safe:transition-[width]" style={{ width: `${percent}%` }} />
-      </div>
-      <span className="w-10 text-right text-xs font-semibold tabular-nums">{percent}%</span>
-    </div>
   );
 }

@@ -280,7 +280,7 @@ describe('UsersRoute', () => {
     const userInteraction = userEvent.setup();
     renderRoute();
 
-    expect(await screen.findByText('The API rejected one of these filters. Clear the filters and try again.')).toBeInTheDocument();
+    expect(await screen.findByText('One of these filters is not valid. Clear the filters and try again.')).toBeInTheDocument();
     await userInteraction.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findAllByText('Sam Lee')).toHaveLength(2);
     expect(userApiMock.listDirectory).toHaveBeenCalledTimes(2);

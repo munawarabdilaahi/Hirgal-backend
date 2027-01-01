@@ -1,11 +1,15 @@
 import { apiClient } from '@/services/api/apiClient';
 import type {
+  ApiActivityItem,
+  ApiMilestone,
   ApiPaginatedResponse,
   ApiProject,
   ApiProjectMember,
+  ApiTaskFile,
   ApiTeam,
   ApiSuccess,
   ProjectFilters,
+  SaveMilestoneRequest,
   SaveProjectMemberRequest,
   SaveProjectRequest,
 } from '@/services/api/contracts';
@@ -59,5 +63,27 @@ export const projectApi = {
   },
   async removeMember(uuid: string, memberId: number): Promise<void> {
     await apiClient.delete(`/projects/${uuid}/members/${memberId}`);
+  },
+  async milestones(uuid: string): Promise<ApiMilestone[]> {
+    const response = await apiClient.get<ApiSuccess<ApiMilestone[]>>(`/projects/${uuid}/milestones`);
+    return response.data.data;
+  },
+  async saveMilestone(uuid: string, request: SaveMilestoneRequest, milestoneUuid?: string): Promise<ApiMilestone> {
+    const path = `/projects/${uuid}/milestones`;
+    const response = milestoneUuid
+      ? await apiClient.put<ApiSuccess<ApiMilestone>>(`${path}/${milestoneUuid}`, request)
+      : await apiClient.post<ApiSuccess<ApiMilestone>>(path, request);
+    return response.data.data;
+  },
+  async deleteMilestone(uuid: string, milestoneUuid: string): Promise<void> {
+    await apiClient.delete(`/projects/${uuid}/milestones/${milestoneUuid}`);
+  },
+  async files(uuid: string, page = 1): Promise<ApiPaginatedResponse<ApiTaskFile>> {
+    const response = await apiClient.get<ApiPaginatedResponse<ApiTaskFile>>(`/projects/${uuid}/files`, { params: { page } });
+    return response.data;
+  },
+  async activity(uuid: string, page = 1): Promise<ApiPaginatedResponse<ApiActivityItem>> {
+    const response = await apiClient.get<ApiPaginatedResponse<ApiActivityItem>>(`/projects/${uuid}/activity`, { params: { page } });
+    return response.data;
   },
 };

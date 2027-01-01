@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
 use App\Policies\ProjectPolicy;
+use App\Services\Audit\ActivityLogger;
 use App\Services\Notification\NotificationService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -67,6 +68,10 @@ class AddProjectMemberAction
                 if ($user !== null) {
                     app(NotificationService::class)->notifyProject($project, 'project_member_added', $actor, [$user]);
                 }
+            }
+
+            if ($member->wasRecentlyCreated) {
+                app(ActivityLogger::class)->recordForProject($project, 'project.member_added', $member, "Added {$member->user->name} as {$role->value}.", $actor);
             }
 
             return $member;

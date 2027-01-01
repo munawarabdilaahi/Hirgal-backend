@@ -64,6 +64,7 @@ class StoreTaskRequest extends FormRequest
             'due_date' => ['nullable', 'date', Rule::when($this->filled('start_date'), ['after_or_equal:start_date'])],
             'estimated_hours' => ['nullable', 'numeric', 'min:0'],
             'order_column' => ['nullable', 'integer', 'min:0'],
+            'milestone' => ['nullable', 'string', 'uuid', Rule::prohibitedIf(! $project instanceof Project), Rule::exists('project_milestones', 'uuid')->where('project_id', $projectId)],
             'parent' => ['nullable', 'string', 'uuid', Rule::prohibitedIf(! $project instanceof Project), Rule::exists('tasks', 'uuid')->where('project_id', $projectId)],
             'assignees' => ['nullable', 'array', Rule::prohibitedIf(! $project instanceof Project)],
             'assignees.*' => [

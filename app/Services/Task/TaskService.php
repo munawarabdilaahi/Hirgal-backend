@@ -32,6 +32,7 @@ class TaskService
      */
     public const EAGER = [
         'project:id,uuid,name',
+        'milestone:id,uuid,title',
         'creator',
         'creator.profile:id,user_id,job_title,department',
         'assignees',
@@ -124,12 +125,14 @@ class TaskService
     }
 
     /**
-     * @param  array<string, mixed>  $filters
+     * Tasks the actor may see: everything in their projects plus their own personal tasks.
+     * Lists, reports, search and the dashboard all start here so their numbers agree.
+     *
      * @return Builder<Task>
      */
-    private function taskQuery(User $actor, array $filters): Builder
+    public function visibleTasks(User $actor): Builder
     {
-        $query = Task::query()->with(self::EAGER)
+        return Task::query()
             ->where(function (Builder $query) use ($actor): void {
                 $query->where(fn (Builder $personal) => $personal->whereNull('project_id')->where('creator_id', $actor->id));
 
@@ -144,6 +147,15 @@ class TaskService
                     }
                 });
             });
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Task>
+     */
+    private function taskQuery(User $actor, array $filters): Builder
+    {
+        $query = $this->visibleTasks($actor)->with(self::EAGER);
 
         if (! empty($filters['project'])) {
             $project = $this->projectService->resolveScopedProject((string) $filters['project'], $actor);
@@ -162,6 +174,10 @@ class TaskService
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
+        }
+
+        if (! empty($filters['milestone'])) {
+            $query->whereHas('milestone', fn ($milestone) => $milestone->where('uuid', $filters['milestone']));
         }
 
         if (! empty($filters['priority'])) {
@@ -199,7 +215,9 @@ class TaskService
     {
         return DB::transaction(function () use ($actor, $project, $data): Task {
             $record = $this->createTaskAction->execute($actor, $project, $data);
-            $this->activityLogger->record('task.created', $record, $actor, 'Created a task.');
+            if ($record->project === null) {
+                $this->activityLogger->record('task.created', $record, $actor, 'Created a task.');
+            }
 
             return $record;
         });
@@ -212,7 +230,9 @@ class TaskService
     {
         return DB::transaction(function () use ($task, $data, $actor): Task {
             $record = $this->updateTaskAction->execute($task, $data, $actor);
-            $this->activityLogger->record('task.updated', $record, $actor, 'Updated a task.');
+            if ($record->project === null) {
+                $this->activityLogger->record('task.updated', $record, $actor, 'Updated a task.');
+            }
 
             return $record;
         });
@@ -221,8 +241,10 @@ class TaskService
     public function deleteTask(Task $task, User $actor): Task
     {
         return DB::transaction(function () use ($task, $actor): Task {
-            $record = $this->deleteTaskAction->execute($task);
-            $this->activityLogger->record('task.deleted', $record, $actor, 'Deleted a task.');
+            $record = $this->deleteTaskAction->execute($task, $actor);
+            if ($record->project === null) {
+                $this->activityLogger->record('task.deleted', $record, $actor, 'Deleted a task.');
+            }
 
             return $record;
         });

@@ -239,6 +239,93 @@ export type ProjectPriority = 'urgent' | 'high' | 'medium' | 'low';
 export type ProjectMemberRoleName = 'owner' | 'lead' | 'member' | 'viewer';
 export type TeamMemberRoleName = 'leader' | 'member';
 
+export type ApiTaskStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'cancelled';
+
+export interface ApiDashboardTasks {
+  by_status: Record<ApiTaskStatus, number>;
+  due_today: number;
+  overdue: number;
+  overdue_by_age: { week: number; month: number; older: number };
+  deadlines: { date: string; count: number }[];
+  weekly_completed: { week_start: string; count: number }[];
+  needs_action: { uuid: string; title: string; status: ApiTaskStatus; due_date: string | null; project: string | null }[];
+}
+
+export interface ApiDashboardSummary {
+  today: string;
+  active_projects: number | null;
+  tasks: ApiDashboardTasks | null;
+}
+
+export interface TaskReportFilters {
+  group: 'project' | 'team' | 'person';
+  date_by: 'due' | 'created' | 'completed';
+  from?: string;
+  to?: string;
+}
+
+export interface ApiTaskReportRow {
+  id: string | null;
+  name: string;
+  total: number;
+  done: number;
+  open: number;
+  overdue: number;
+  cancelled: number;
+  completion: number | null;
+}
+
+export interface ApiTaskReport {
+  rows: ApiTaskReportRow[];
+  totals: ApiTaskReportRow;
+}
+
+export interface ApiSearchResults {
+  tasks: { uuid: string; title: string; status: ApiTaskStatus; project: string | null }[];
+  projects: { uuid: string; name: string; status: string }[];
+  people: { id: number; name: string; job_title: string | null; avatar_url: string | null }[];
+}
+
+export interface ApiTaskProgress {
+  done: number;
+  open: number;
+  overdue: number;
+}
+
+export interface ApiMilestone {
+  uuid: string;
+  title: string;
+  description: string | null;
+  due_date: string;
+  completed_at: string | null;
+  progress?: ApiTaskProgress;
+}
+
+export interface SaveMilestoneRequest {
+  title?: string;
+  description?: string | null;
+  due_date?: string;
+  completed?: boolean;
+}
+
+export interface ApiTaskFile {
+  id: number;
+  file_name: string;
+  file_size: number;
+  uploader_name: string | null;
+  task: { uuid: string; title: string };
+  can_delete: boolean;
+  created_at: string | null;
+}
+
+export interface ApiActivityItem {
+  id: number;
+  action: string;
+  actor_name: string | null;
+  description: string | null;
+  created_at: string | null;
+}
+
 export interface ApiProject {
   id: number;
   uuid: string;
@@ -253,6 +340,8 @@ export interface ApiProject {
   completed_at: string | null;
   settings: Record<string, unknown> | null;
   members_count?: number;
+  /** Absent when the account cannot view tasks. */
+  progress?: ApiTaskProgress;
   created_at: string | null;
   updated_at: string | null;
 }

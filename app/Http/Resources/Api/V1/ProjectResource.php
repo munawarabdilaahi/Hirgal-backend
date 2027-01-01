@@ -38,6 +38,14 @@ class ProjectResource extends JsonResource
                 array_key_exists('members_count', $this->resource->getAttributes()),
                 fn () => (int) $this->resource->getAttributes()['members_count']
             ),
+            'progress' => $this->when(
+                array_key_exists('tasks_done_count', $this->resource->getAttributes()),
+                fn () => [
+                    'done' => (int) $this->tasks_done_count,
+                    'open' => (int) $this->tasks_open_count,
+                    'overdue' => (int) $this->tasks_overdue_count,
+                ]
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

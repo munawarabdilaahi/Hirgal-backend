@@ -6,14 +6,17 @@ import { DateField } from '@/components/ui/date-field';
 import { DateTimeField } from '@/components/ui/date-time-field';
 import { ActionConfirmation } from '@/components/ui/action-confirmation';
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog';
-import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
 import { PageHeader } from '@/components/layout/primitives';
-import { useEffect, useState, type FormEvent } from 'react';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
+import { isCalendarDate } from '@/lib/calendar-date';
+import { cn } from '@/lib/utils';
+import { formatZonedTime, startOfDay, timeZoneLabel } from '@/lib/zoned-time';
+import { useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
@@ -25,6 +28,8 @@ import { getApiValidationErrors, getSafeErrorMessage } from '@/features/auth/aut
 import { apiClient } from '@/services/api/apiClient';
 import { projectApi } from '@/services/api/projectApi';
 import { teamApi } from '@/services/api/teamApi';
+import { AppointmentDetailsDialog } from './AppointmentDetailsDialog';
+import { AppointmentCalendar, type CalendarView } from './AppointmentCalendar';
 import { DirectoryUserPicker } from '@/features/users/DirectoryUserPicker';
 import type { ApiDirectoryUser, ApiPaginatedResponse, ApiSuccess, ApiUser } from '@/services/api/contracts';
 
@@ -37,32 +42,24 @@ export interface Appointment {
   end_time: string;
   timezone: string;
   status: string;
+  context?: { type: string };
+  meeting_link?: string | null;
+  location_address?: string | null;
   capabilities?: { update: boolean; delete: boolean };
   participants?: { user_id: number; name?: string; status: string }[];
 }
 
-function upcomingRange() {
-  const today = new Date().toISOString().slice(0, 10);
+function upcomingRange(timeZone: string) {
+  const today = formatZonedTime(Date.now(), timeZone).slice(0, 10);
   const end = new Date(`${today}T00:00:00Z`);
   end.setUTCDate(end.getUTCDate() + 30);
   return { from: today, to: end.toISOString().slice(0, 10) };
 }
 
-function formatAppointmentTime(value: string, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-    timeZoneName: 'longOffset',
-  }).formatToParts(new Date(value));
-  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
-  const offset = get('timeZoneName')?.slice(3) || 'Z';
-  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}${offset}`;
+const views = { list: 'List', month: 'Month', week: 'Week' } as const;
+
+function formatDateTime(value: string, timeZone: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
 }
 
 export function AppointmentsRoute() {
@@ -76,13 +73,20 @@ export function BookingCreateDialog({ user, onClose }: { user: ApiUser; onClose:
 
 function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; closeCreateDialog?: () => void }) {
   const queryClient = useQueryClient();
+  const timeZone = user?.timezone || 'UTC';
+  const deviceTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [status, setStatus] = useState('');
   const [confirmation, setConfirmation] = useState<'cancel' | 'delete' | null>(null);
-  const [range, setRange] = useState(upcomingRange);
+  const [range, setRange] = useState(() => upcomingRange(timeZone));
   const [rangeError, setRangeError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [searchParams, setSearchParams] = useSearchParams();
-  const [selected, setSelected] = useState(() => searchParams.get('appointment'));
+  const selected = closeCreateDialog ? null : searchParams.get('appointment');
+  const detailTrigger = useRef<Element | null>(null);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
+  const requestedView = searchParams.get('view');
+  const view: keyof typeof views = requestedView === 'month' || requestedView === 'week' ? requestedView : 'list';
+  const [calendarDate, setCalendarDate] = useState(() => formatZonedTime(Date.now(), timeZone).slice(0, 10));
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState(() => !selected && (Boolean(closeCreateDialog) || searchParams.get('new') === '1') && hasPermission(user, 'appointments.create'));
   const [context, setContext] = useState('personal');
@@ -90,10 +94,10 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
   const [invitee, setInvitee] = useState<ApiDirectoryUser | null>(null);
   const [conflict, setConflict] = useState(false);
   const appointments = useQuery({
-    queryKey: ['appointments', 'calendar', range, page, status],
-    enabled: !closeCreateDialog,
+    queryKey: ['appointments', 'calendar', range, timeZone, page, status],
+    enabled: !closeCreateDialog && view === 'list',
     queryFn: async () => (await apiClient.get<ApiPaginatedResponse<Appointment>>('/appointments/calendar', {
-      params: { from: `${range.from}T00:00:00Z`, to: `${range.to}T00:00:00Z`, status: status || undefined, page },
+      params: { from: startOfDay(range.from, timeZone), to: startOfDay(range.to, timeZone), status: status || undefined, page },
     })).data,
   });
   const detail = useQuery({
@@ -113,16 +117,18 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
   const mutation = useMutation({
     mutationFn: ({ url, method, data }: { url: string; method: 'post' | 'put' | 'delete'; data?: Record<string, unknown> }) =>
       apiClient.request<ApiSuccess<{ conflicts?: { has_conflicts: boolean } }>>({ url, method, data }),
-    onSuccess: async ({ data }) => {
+    onSuccess: async ({ data }, { method }) => {
       setConflict(data.data?.conflicts?.has_conflicts === true);
       closeEditor();
-      await queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      await queryClient.invalidateQueries({
+        queryKey: ['appointments'],
+        // A deleted booking can no longer be loaded.
+        predicate: ({ queryKey }) => method !== 'delete' || queryKey[1] !== selected,
+      });
     },
   });
   const appointment = detail.data;
-  const canUpdate = appointment?.capabilities?.update === true;
-  const active = appointment?.status === 'scheduled' || appointment?.status === 'confirmed';
-  const participant = appointment?.participants?.find((person) => person.user_id === user?.id);
+  const bookingTimeZone = appointment?.timezone ?? timeZone;
   const projects = useQuery({
     queryKey: ['projects', 'appointment-picker', contextSearch],
     queryFn: () => projectApi.list({ search: contextSearch, page: 1, per_page: 20 }),
@@ -134,11 +140,36 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
     enabled: editing && !selected && context === 'team' && hasPermission(user, 'teams.view'),
   });
 
-  const { hash } = useLocation();
-  const targetReady = hash === '#appointment-details' && Boolean(appointment);
-  useEffect(() => {
-    if (targetReady) document.getElementById(hash.slice(1))?.scrollIntoView?.();
-  }, [hash, targetReady]);
+  const mutationError = mutation.isError ? Object.values(getApiValidationErrors(mutation.error)).join(' ') || getSafeErrorMessage(mutation.error) : null;
+
+  function showDetails(uuid: string | null) {
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      if (uuid) params.set('appointment', uuid); else params.delete('appointment');
+      return params;
+    }, { replace: uuid === null });
+  }
+
+  function openDetails(uuid: string) {
+    detailTrigger.current = document.activeElement;
+    setInvitee(null);
+    setConflict(false);
+    mutation.reset();
+    showDetails(uuid);
+  }
+
+  function showView(next: keyof typeof views) {
+    setSearchParams((current) => {
+      const params = new URLSearchParams(current);
+      if (next === 'list') params.delete('view'); else params.set('view', next);
+      return params;
+    }, { replace: true });
+  }
+
+  function showCalendar(next: CalendarView, date: string) {
+    setCalendarDate(date);
+    if (next !== view) showView(next);
+  }
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -180,11 +211,14 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
           )}
           <label>Title<Input name="title" defaultValue={appointment?.title} maxLength={255} required /></label>
           <label>Description<Input name="description" defaultValue={appointment?.description ?? ''} /></label>
-          <label>Time zone<Input name="timezone" defaultValue={appointment?.timezone ?? 'UTC'} required /></label>
-          <DateTimeField label="Starts at" name="start_time" defaultValue={appointment && formatAppointmentTime(appointment.start_time, appointment.timezone)} />
-          <DateTimeField label="Ends at" name="end_time" defaultValue={appointment && formatAppointmentTime(appointment.end_time, appointment.timezone)} />
-          <p className="text-sm text-muted-foreground">For local times, include the UTC offset for the chosen time zone. Use Z for UTC.</p>
-          {mutation.isError && <p role="alert" className="text-sm text-destructive">{Object.values(getApiValidationErrors(mutation.error)).join(' ') || getSafeErrorMessage(mutation.error)}</p>}
+          <input type="hidden" name="timezone" value={bookingTimeZone} />
+          <DateTimeField label="Starts at" name="start_time" timeZone={bookingTimeZone} defaultValue={appointment?.start_time} />
+          <DateTimeField label="Ends at" name="end_time" timeZone={bookingTimeZone} defaultValue={appointment?.end_time} />
+          <p className="text-sm text-muted-foreground">
+            Times are in {timeZoneLabel(bookingTimeZone)}, {appointment ? 'the time zone of this booking.' : 'the time zone in your account preferences.'}
+            {!appointment && deviceTimeZone !== bookingTimeZone && ` This device is set to ${timeZoneLabel(deviceTimeZone)}.`}
+          </p>
+          {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
           <FormDialogActions pending={mutation.isPending} submitLabel="Save appointment" />
         </form>
         </FormDialog>
@@ -194,25 +228,31 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
   return (
     <section className="grid grid-cols-1 gap-4">
       <PageHeader>
-        <h1 className="text-2xl font-semibold tracking-tight">Appointments</h1>
+        <h1 className="text-2xl font-semibold tracking-tight outline-none" ref={pageTitle} tabIndex={-1}>Appointments</h1>
         {hasPermission(user, 'appointments.create') && (
-          <Button onClick={() => { setSelected(null); setContext('personal'); setContextSearch(''); setEditing(true); mutation.reset(); }}>Add booking</Button>
+          <Button onClick={() => { setContext('personal'); setContextSearch(''); setEditing(true); mutation.reset(); }}>Add booking</Button>
         )}
       </PageHeader>
-      {appointments.data ? <OverviewMetrics label="Appointment overview" metrics={[
+      <div aria-label="Appointment view" className="inline-flex w-fit rounded-md bg-muted p-1" role="group">
+        {(Object.keys(views) as (keyof typeof views)[]).map((key) => (
+          <Button aria-pressed={view === key} className={cn('h-8', view === key && 'bg-background shadow-sm hover:bg-background')} key={key} onClick={() => showView(key)} size="sm" variant="ghost">{views[key]}</Button>
+        ))}
+      </div>
+      {view === 'list' && appointments.data ? <OverviewMetrics label="Appointment overview" metrics={[
         { title: 'Matching appointments', description: 'In the selected date range', icon: CalendarDays, color: 'text-primary', value: appointments.data.meta.total },
         { title: 'Scheduled', description: 'On this page', icon: Clock, color: 'text-info', value: appointments.data.data.filter((item) => item.status === 'scheduled').length },
         { title: 'Confirmed', description: 'On this page', icon: CircleCheck, color: 'text-success', value: appointments.data.data.filter((item) => item.status === 'confirmed').length },
       ]} /> : null}
 
-      {conflict && <p role="status">Saved with a scheduling conflict. Review participant availability.</p>}
-      {!editing && !inviteOpen && !confirmation && mutation.isError && <p role="alert">{Object.values(getApiValidationErrors(mutation.error)).join(' ') || getSafeErrorMessage(mutation.error)}</p>}
-      <form className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4" onSubmit={(event) => {
+      {conflict && !selected && <p role="status">Saved with a scheduling conflict. Review participant availability.</p>}
+      {!editing && !selected && mutationError && <p role="alert">{mutationError}</p>}
+      <form className={cn('flex flex-wrap items-end gap-3', view === 'list' && 'rounded-xl border bg-card p-4')} onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         const from = String(fields.get('from'));
         const to = String(fields.get('to'));
-        const duration = Date.parse(to) - Date.parse(from);
+        const duration = isCalendarDate(from) && isCalendarDate(to)
+          ? Date.parse(startOfDay(to, timeZone)) - Date.parse(startOfDay(from, timeZone)) : NaN;
         if (!Number.isFinite(duration) || duration <= 0 || duration > 90 * 86_400_000) {
           setRangeError('Choose an end date after the start date and a range of at most 90 days.');
           return;
@@ -221,8 +261,10 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
         setRange({ from, to });
         setPage(1);
       }}>
-        <div className="grid gap-2"><label htmlFor="appointment-from">From (UTC)</label><DateField id="appointment-from" aria-label="From (UTC)" name="from" defaultValue={range.from} required /></div>
-        <div className="grid gap-2"><label htmlFor="appointment-to">Until (UTC)</label><DateField id="appointment-to" aria-label="Until (UTC)" name="to" defaultValue={range.to} required /></div>
+        {view === 'list' ? <>
+        <div className="grid gap-2"><label htmlFor="appointment-from">From</label><DateField id="appointment-from" aria-label="From" name="from" defaultValue={range.from} required /></div>
+        <div className="grid gap-2"><label htmlFor="appointment-to">Until</label><DateField id="appointment-to" aria-label="Until" name="to" defaultValue={range.to} required /></div>
+        </> : null}
         <label className="grid gap-2 text-sm font-medium">Status
           <ChoiceSelect value={status} onValueChange={(nextValue) => { setStatus(nextValue); setPage(1); }}>
             <ChoiceOption value="">All statuses</ChoiceOption>
@@ -230,12 +272,13 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
             <ChoiceOption value="completed">Completed</ChoiceOption><ChoiceOption value="cancelled">Cancelled</ChoiceOption>
           </ChoiceSelect>
         </label>
-        <Button type="submit" variant="outline">Show date range</Button>
+        {view === 'list' ? <Button type="submit" variant="outline">Show date range</Button> : null}
       </form>
-      {rangeError && <p role="alert" className="text-sm text-destructive">{rangeError}</p>}
-      {appointments.isPending && <LoadingState label="Loading appointments" />}
-      {appointments.isError && <ErrorState title="Could not load appointments" description={getSafeErrorMessage(appointments.error)} onRetry={() => void appointments.refetch()} />}
-      {appointments.data && (
+      {view !== 'list' ? <AppointmentCalendar date={calendarDate} onOpen={openDetails} onShow={showCalendar} status={status} timeZone={timeZone} view={view} /> : null}
+      {view === 'list' && rangeError && <p role="alert" className="text-sm text-destructive">{rangeError}</p>}
+      {view === 'list' && appointments.isPending && <LoadingState label="Loading appointments" />}
+      {view === 'list' && appointments.isError && <ErrorState title="Could not load appointments" description={getSafeErrorMessage(appointments.error)} onRetry={() => void appointments.refetch()} />}
+      {view === 'list' && appointments.data && (
         <>
           {appointments.data.data.length === 0 && <EmptyState title="No appointments in this range." />}
           {appointments.data.data.length > 0 && (
@@ -246,10 +289,10 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
                   {appointments.data.data.map((item) => (
                     <TableRow key={item.uuid}>
                       <TableCell>
-                        <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => { setSelected(item.uuid); setInvitee(null); setEditing(false); mutation.reset(); }}>{item.title}</Button>
+                        <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => openDetails(item.uuid)}>{item.title}</Button>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap"><time dateTime={item.start_time}>{new Date(item.start_time).toLocaleString()}</time></TableCell>
-                      <TableCell><Badge className="capitalize" variant="secondary">{item.status}</Badge></TableCell>
+                      <TableCell className="whitespace-nowrap"><time dateTime={item.start_time}>{formatDateTime(item.start_time, timeZone)}</time></TableCell>
+                      <TableCell><WorkStatusBadge status={item.status} /></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -259,74 +302,60 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
           <Pagination currentPage={page} totalPages={appointments.data.meta.last_page} onPageChange={setPage} />
         </>
       )}
-      {selected && detail.isPending && <LoadingState label="Loading appointment details" layout="detail" />}
-      {detail.isError && <ErrorState title="Could not load appointment" description={getSafeErrorMessage(detail.error)} onRetry={() => void detail.refetch()} />}
-      {appointment && (
-        <section className="grid gap-3 rounded-lg border p-4" id="appointment-details" aria-label="Appointment details">
-          <h2 className="text-lg font-semibold">{appointment.title}</h2>
-          <p>{appointment.description}</p>
-          <p>{new Date(appointment.start_time).toLocaleString()} to {new Date(appointment.end_time).toLocaleString()}</p>
-          <p>Organizer: {appointment.organizer.name}</p>
-          {appointment.participants?.map((person) => <p key={person.user_id}>{person.name ?? 'Participant'} · {person.status}</p>)}
-          {participant && active && (
-            <div className="flex flex-wrap gap-2">
-              {(['accepted', 'tentative', 'declined'] as const).map((status) => (
-                <Button key={status} variant="outline" disabled={mutation.isPending} onClick={() =>
-                  mutation.mutate({ url: `/appointments/${appointment.uuid}/rsvp`, method: 'put', data: { status } })
-                }>{status === 'accepted' ? 'Accept' : status === 'tentative' ? 'Tentative' : 'Decline'}</Button>
-              ))}
-            </div>
-          )}
-          {canUpdate && active && (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setEditing(true)}>Edit appointment</Button>
-              <Button variant="destructive" onClick={() => { mutation.reset(); setConfirmation('cancel'); }}>Cancel appointment</Button>
-            </div>
-          )}
-          {appointment.capabilities?.delete && <Button variant="outline" onClick={() => { mutation.reset(); setConfirmation('delete'); }}>Delete appointment</Button>}
-          {confirmation && (
-            <ActionConfirmation
-              title={confirmation === 'cancel' ? 'Cancel this appointment?' : 'Delete this appointment?'}
-              description={confirmation === 'cancel' ? 'The booking will be marked cancelled.' : 'The booking will be removed from your appointments.'}
-              action={confirmation === 'cancel' ? 'Cancel appointment' : 'Delete appointment'}
-              pending={mutation.isPending} error={mutation.isError ? getSafeErrorMessage(mutation.error) : null}
-              onCancel={() => { mutation.reset(); setConfirmation(null); }}
-              onConfirm={() => mutation.mutate(
-                confirmation === 'cancel' ? { url: `/appointments/${appointment.uuid}/cancel`, method: 'post' }
-                  : { url: `/appointments/${appointment.uuid}`, method: 'delete' },
-                { onSuccess: () => {
-                  if (confirmation === 'delete') {
-                    setSelected(null);
-                    setPage(1);
-                    setSearchParams({}, { replace: true });
-                  }
-                  setConfirmation(null);
-                } },
-              )}
-            />
-          )}
-          {canUpdate && active && hasPermission(user, 'users.view_directory') && (
-            <>
-            <Button variant="outline" onClick={() => { mutation.reset(); setInvitee(null); setInviteOpen(true); }}>Invite participant</Button>
-            {inviteOpen && <FormDialog title="Invite participant" description="Choose a person to invite to this appointment." pending={mutation.isPending} onClose={() => setInviteOpen(false)}>
-            <form className="grid gap-2" onSubmit={(event) => {
-              event.preventDefault();
-              if (invitee) {
-                mutation.mutate({
-                  url: `/appointments/${appointment.uuid}/participants`,
-                  method: 'post',
-                  data: { user_id: invitee.id },
-                }, { onSuccess: () => { setInvitee(null); setInviteOpen(false); } });
+      {selected && (
+        <AppointmentDetailsDialog appointment={appointment} canInvite={hasPermission(user, 'users.view_directory')}
+          error={!editing && !inviteOpen && !confirmation ? mutationError : null} loadError={detail.error}
+          notice={conflict ? 'Saved with a scheduling conflict. Review participant availability.' : null}
+          onCancel={() => { mutation.reset(); setConfirmation('cancel'); }}
+          onClose={() => { setConflict(false); mutation.reset(); showDetails(null); }}
+          onDelete={() => { mutation.reset(); setConfirmation('delete'); }}
+          onEdit={() => { mutation.reset(); setEditing(true); }}
+          onInvite={() => { mutation.reset(); setInvitee(null); setInviteOpen(true); }}
+          onReply={(reply) => mutation.mutate({ url: `/appointments/${selected}/rsvp`, method: 'put', data: { status: reply } })}
+          onRestoreFocus={() => {
+            const trigger = detailTrigger.current;
+            (trigger instanceof HTMLElement && trigger.isConnected ? trigger : pageTitle.current)?.focus();
+            detailTrigger.current = null;
+          }}
+          onRetry={() => void detail.refetch()} pending={mutation.isPending} timeZone={timeZone} userId={user?.id} />
+      )}
+      {selected && confirmation && (
+        <ActionConfirmation
+          title={confirmation === 'cancel' ? 'Cancel this appointment?' : 'Delete this appointment?'}
+          description={confirmation === 'cancel' ? 'The booking will be marked cancelled.' : 'The booking will be removed from your appointments.'}
+          action={confirmation === 'cancel' ? 'Cancel appointment' : 'Delete appointment'} cancelLabel="Keep appointment"
+          pending={mutation.isPending} error={mutationError}
+          onCancel={() => { mutation.reset(); setConfirmation(null); }}
+          onConfirm={() => mutation.mutate(
+            confirmation === 'cancel' ? { url: `/appointments/${selected}/cancel`, method: 'post' }
+              : { url: `/appointments/${selected}`, method: 'delete' },
+            { onSuccess: () => {
+              if (confirmation === 'delete') {
+                setPage(1);
+                showDetails(null);
               }
-            }}>
-              <DirectoryUserPicker ariaLabel="Choose participant" enabled excludeIds={appointment.participants?.map((person) => person.user_id) ?? []} selectedId={String(invitee?.id ?? '')} selectedUser={invitee} onSelect={setInvitee} />
-              {mutation.isError && <p role="alert" className="text-sm text-destructive">{getSafeErrorMessage(mutation.error)}</p>}
-              <FormDialogActions pending={mutation.isPending} submitDisabled={!invitee} submitLabel="Invite participant" />
-            </form>
-            </FormDialog>}
-            </>
+              setConfirmation(null);
+            } },
           )}
-        </section>
+        />
+      )}
+      {selected && inviteOpen && (
+        <FormDialog title="Invite participant" description="Choose a person to invite to this appointment." pending={mutation.isPending} onClose={() => setInviteOpen(false)}>
+          <form className="grid gap-4" onSubmit={(event) => {
+            event.preventDefault();
+            if (invitee) {
+              mutation.mutate({
+                url: `/appointments/${selected}/participants`,
+                method: 'post',
+                data: { user_id: invitee.id },
+              }, { onSuccess: () => { setInvitee(null); setInviteOpen(false); } });
+            }
+          }}>
+            <DirectoryUserPicker ariaLabel="Choose participant" enabled excludeIds={appointment?.participants?.map((person) => person.user_id) ?? []} selectedId={String(invitee?.id ?? '')} selectedUser={invitee} onSelect={setInvitee} />
+            {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
+            <FormDialogActions pending={mutation.isPending} submitDisabled={!invitee} submitLabel="Invite participant" />
+          </form>
+        </FormDialog>
       )}
       {bookingForm}
     </section>

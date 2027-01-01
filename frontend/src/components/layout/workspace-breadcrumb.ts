@@ -8,6 +8,7 @@ const workspaceLabels: Record<string, string> = {
   notifications: 'Follow-up inbox',
   profile: 'Profile',
   projects: 'Projects',
+  reports: 'Reports',
   tasks: 'Tasks',
   teams: 'Teams',
   users: 'People & access',

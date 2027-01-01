@@ -91,6 +91,37 @@ describe('session workspace appointments and habits', () => {
     expect(screen.getByRole('link', { name: 'Appointments' })).toHaveAttribute('href', '/appointments');
   });
 
+  it('books an appointment in the time zone of the account without asking for an offset', async () => {
+    window.history.replaceState(null, '', '/appointments');
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { data: [], meta: { current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+    });
+    const request = vi.spyOn(apiClient, 'request').mockResolvedValue({ data: { data: {} } });
+
+    render(<AppProviders><Workspace user={{ ...user, timezone: 'Africa/Mogadishu', permissions: ['appointments.view', 'appointments.create'] }}
+      frontendUrl="https://legacy.example" /></AppProviders>);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add booking' }));
+    expect(screen.queryByText(/UTC offset/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Times are in Africa\/Mogadishu/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Planning' } });
+    for (const [field, time] of [['Starts at', '14:00'], ['Ends at', '15:00']]) {
+      fireEvent.change(screen.getByRole('textbox', { name: `${field} date` }), { target: { value: '2027-01-05' } });
+      fireEvent.change(screen.getByRole('textbox', { name: `${field} time` }), { target: { value: time } });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save appointment' }));
+
+    await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      url: '/appointments', method: 'post',
+      data: expect.objectContaining({
+        timezone: 'Africa/Mogadishu', start_time: '2027-01-05T14:00:00+03:00', end_time: '2027-01-05T15:00:00+03:00',
+      }),
+    })));
+    expect(get).toHaveBeenCalledWith('/appointments/calendar', {
+      params: expect.objectContaining({ from: expect.stringMatching(/T21:00:00Z$/), to: expect.stringMatching(/T21:00:00Z$/) }),
+    });
+  });
+
   it('opens the habits list and navigates to the new habit form', async () => {
     window.history.replaceState(null, '', '/habits');
     const activity = vi.spyOn(habitApi, 'activity').mockResolvedValue({ from: '2025-11-15', through: '2026-11-14', days: [] });
@@ -185,7 +216,7 @@ describe('session workspace task actions', () => {
     let created = false;
     const get = vi.spyOn(apiClient, 'get').mockImplementation(async (path) => ({
       data: path === '/tasks/private-work' ? { data: task } :
-        { data: created && path !== '/tasks/private-work/comments' ? [task] : [], meta: { current_page: 1, last_page: 1, total: Number(created), per_page: 15 } },
+        { data: created && !path.startsWith('/tasks/private-work/') ? [task] : [], meta: { current_page: 1, last_page: 1, total: Number(created), per_page: 15 } },
     }));
     const post = vi.spyOn(apiClient, 'post').mockImplementation(async () => {
       created = true;
@@ -204,7 +235,7 @@ describe('session workspace task actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Private work' }));
     expect(await screen.findByRole('dialog', { name: 'Private work' })).toBeInTheDocument();
     expect(screen.getByText('Owner only')).toBeInTheDocument();
-    expect(get.mock.calls.every(([path]) => path === '/tasks' || path === '/tasks/private-work' || path === '/tasks/private-work/comments' || path === '/notifications/unread-count')).toBe(true);
+    expect(get.mock.calls.every(([path]) => path === '/tasks' || path === '/tasks/private-work' || path === '/tasks/private-work/comments' || path === '/tasks/private-work/attachments' || path === '/notifications/unread-count')).toBe(true);
   });
 
   it('opens task details in a dialog and restores focus when it closes', async () => {
@@ -261,7 +292,7 @@ describe('session workspace task actions', () => {
 
     render(<AppProviders><Workspace user={user} frontendUrl="https://legacy.example" /></AppProviders>);
     fireEvent.change(await screen.findByRole('textbox', { name: 'Search tasks' }), { target: { value: 'release' } });
-    await chooseOption(screen.getByRole('combobox', { name: 'Filter by priority' }), 'high');
+    await chooseOption(screen.getByRole('combobox', { name: 'Filter by priority' }), 'High');
     await chooseOption(screen.getByRole('combobox', { name: 'Sort tasks' }), 'Title A–Z');
 
     await waitFor(() => expect(get).toHaveBeenCalledWith('/tasks', {

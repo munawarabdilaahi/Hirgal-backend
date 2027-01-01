@@ -50,6 +50,7 @@ class UpdateTaskRequest extends FormRequest
             'estimated_hours' => ['nullable', 'sometimes', 'numeric', 'min:0'],
             'actual_hours' => ['nullable', 'sometimes', 'numeric', 'min:0'],
             'order_column' => ['nullable', 'sometimes', 'integer', 'min:0'],
+            'milestone' => ['nullable', 'sometimes', 'string', 'uuid', Rule::prohibitedIf($task?->project_id === null), Rule::exists('project_milestones', 'uuid')->where('project_id', $projectId)],
             'parent' => [
                 'nullable',
                 'sometimes',

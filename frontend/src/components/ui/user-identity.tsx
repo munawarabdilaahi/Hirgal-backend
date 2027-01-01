@@ -1,21 +1,11 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { cn } from '@/lib/utils';
+import { cn, getInitials } from '@/lib/utils';
 
 interface UserIdentityProps {
   name: string;
   detail?: string;
   imageUrl?: string | null;
   className?: string;
-}
-
-function getInitials(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.charAt(0))
-    .join('')
-    .toUpperCase();
 }
 
 function UserIdentity({ className, detail, imageUrl, name }: UserIdentityProps) {

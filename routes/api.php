@@ -6,14 +6,19 @@ use App\Http\Controllers\Api\V1\Auth\AccountSettingsController;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
 use App\Http\Controllers\Api\V1\Auth\InvitationController;
 use App\Http\Controllers\Api\V1\Auth\PasswordController;
+use App\Http\Controllers\Api\V1\Dashboard\DashboardController;
 use App\Http\Controllers\Api\V1\Habits\HabitController;
 use App\Http\Controllers\Api\V1\Habits\HabitLogController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Notifications\NotificationController;
 use App\Http\Controllers\Api\V1\Projects\ProjectController;
 use App\Http\Controllers\Api\V1\Projects\ProjectMemberController;
+use App\Http\Controllers\Api\V1\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Api\V1\Projects\ProjectTeamController;
+use App\Http\Controllers\Api\V1\Reports\TaskReportController;
+use App\Http\Controllers\Api\V1\Search\SearchController;
 use App\Http\Controllers\Api\V1\Tasks\TaskAssignmentController;
+use App\Http\Controllers\Api\V1\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Api\V1\Tasks\TaskCommentController;
 use App\Http\Controllers\Api\V1\Tasks\TaskController;
 use App\Http\Controllers\Api\V1\Teams\TeamController;
@@ -223,6 +228,16 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/{project}/teams/{team}', [ProjectTeamController::class, 'store'])->name('api.v1.projects.teams.store');
             Route::delete('/{project}/teams/{team}', [ProjectTeamController::class, 'destroy'])->name('api.v1.projects.teams.destroy');
 
+            // Milestones, task files and timeline
+            Route::scopeBindings()->group(function (): void {
+                Route::get('/{project}/milestones', [ProjectMilestoneController::class, 'index'])->name('api.v1.projects.milestones.index');
+                Route::post('/{project}/milestones', [ProjectMilestoneController::class, 'store'])->name('api.v1.projects.milestones.store');
+                Route::put('/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'update'])->name('api.v1.projects.milestones.update');
+                Route::delete('/{project}/milestones/{milestone}', [ProjectMilestoneController::class, 'destroy'])->name('api.v1.projects.milestones.destroy');
+            });
+            Route::get('/{project}/files', [TaskAttachmentController::class, 'project'])->name('api.v1.projects.files.index');
+            Route::get('/{project}/activity', [ActivityLogController::class, 'project'])->name('api.v1.projects.activity.index');
+
             // Task creation nested under the project
             Route::post('/{project}/tasks', [TaskController::class, 'store'])->name('api.v1.projects.tasks.store');
         });
@@ -258,11 +273,23 @@ Route::prefix('v1')->group(function (): void {
             Route::get('/{task}', [TaskController::class, 'show'])->name('api.v1.tasks.show');
             Route::get('/{task}/comments', [TaskCommentController::class, 'index'])->name('api.v1.tasks.comments.index');
             Route::post('/{task}/comments', [TaskCommentController::class, 'store'])->name('api.v1.tasks.comments.store');
+            Route::scopeBindings()->group(function (): void {
+                Route::get('/{task}/attachments', [TaskAttachmentController::class, 'index'])->name('api.v1.tasks.attachments.index');
+                Route::post('/{task}/attachments', [TaskAttachmentController::class, 'store'])->middleware('throttle:20,1')->name('api.v1.tasks.attachments.store');
+                Route::get('/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'download'])->name('api.v1.tasks.attachments.download');
+                Route::delete('/{task}/attachments/{attachment}', [TaskAttachmentController::class, 'destroy'])->name('api.v1.tasks.attachments.destroy');
+            });
             Route::put('/{task}', [TaskController::class, 'update'])->name('api.v1.tasks.update');
             Route::delete('/{task}', [TaskController::class, 'destroy'])->name('api.v1.tasks.destroy');
             Route::post('/{task}/assign', [TaskAssignmentController::class, 'store'])->name('api.v1.tasks.assign');
             Route::delete('/{task}/assignees/{user}', [TaskAssignmentController::class, 'destroy'])->name('api.v1.tasks.unassign');
         });
+
+        // Dashboard summary, task reports and global search
+        Route::get('/dashboard/summary', DashboardController::class)->name('api.v1.dashboard.summary');
+        Route::get('/reports/tasks', [TaskReportController::class, 'index'])->name('api.v1.reports.tasks.index');
+        Route::get('/reports/tasks/export', [TaskReportController::class, 'export'])->name('api.v1.reports.tasks.export');
+        Route::get('/search', SearchController::class)->name('api.v1.search');
 
         // Activity Audit (Phase 9). Read-only; audit records are append-only
         // and have no create/update/delete endpoints by design.

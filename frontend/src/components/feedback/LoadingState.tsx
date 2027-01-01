@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 interface LoadingStateProps {
   label?: string;
-  layout?: 'list' | 'table' | 'cards' | 'form' | 'detail' | 'page' | 'inline' | 'control' | 'board';
+  layout?: 'list' | 'table' | 'cards' | 'form' | 'detail' | 'page' | 'inline' | 'control';
   rows?: number;
   columns?: number;
   className?: string;
@@ -13,7 +13,7 @@ interface LoadingStateProps {
 }
 
 export function LoadingState({ label = 'Loading', layout = 'list', rows, columns = 3, className, rowClassName }: LoadingStateProps) {
-  const count = rows ?? (layout === 'board' ? 6 : 3);
+  const count = rows ?? 3;
   return (
     <div aria-label={label} className={cn('w-full min-w-0', className)} role="status">
       <span className="sr-only">{label}</span>
@@ -43,15 +43,6 @@ export function LoadingState({ label = 'Loading', layout = 'list', rows, columns
                     <Skeleton className="h-4 w-1/3" />
                   </CardContent>
                 </Card>
-              ))}
-            </div>
-          ) : layout === 'board' ? (
-            <div className="grid auto-cols-[minmax(11rem,1fr)] grid-flow-col gap-3 overflow-x-auto pb-2">
-              {Array.from({ length: count }, (_, index) => (
-                <div className="space-y-2 rounded-lg border p-3" key={index}>
-                  <Skeleton className="h-6 w-2/3" />
-                  <Skeleton className="h-10 w-full" />
-                </div>
               ))}
             </div>
           ) : layout === 'form' ? (

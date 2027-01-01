@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog';
+import { invalidateTaskData } from './task-queries';
 import { TaskAssigneesField } from './TaskAssigneesField';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -72,7 +73,7 @@ export function TaskAssignmentsDialog({ task, onClose }: TaskAssignmentsDialogPr
     },
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+        invalidateTaskData(queryClient),
         queryClient.invalidateQueries({ queryKey: ['notifications'] }),
       ]);
       toast.success('Task assignments and watchers updated.');

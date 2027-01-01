@@ -6,6 +6,7 @@ use App\Enums\TaskStatus;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
 use App\Services\Notification\NotificationService;
 use App\Services\Task\TaskService;
 use App\Support\TaskDescription;
@@ -81,6 +82,12 @@ class UpdateTaskAction
                 }
             }
 
+            if (array_key_exists('milestone', $data)) {
+                $updates['milestone_id'] = $data['milestone'] === null
+                    ? null
+                    : $task->project?->milestones()->where('uuid', $data['milestone'])->value('id');
+            }
+
             $newStatus = $oldStatus;
 
             if (array_key_exists('status', $updates)) {
@@ -93,6 +100,13 @@ class UpdateTaskAction
             }
 
             $task->update($updates);
+
+            if ($task->project !== null && $task->wasChanged()) {
+                [$action, $description] = $newStatus !== $oldStatus
+                    ? ['task.status_changed', "Moved task \"{$task->title}\" to ".str_replace('_', ' ', $newStatus->value).'.']
+                    : ['task.updated', "Updated task \"{$task->title}\"."];
+                app(ActivityLogger::class)->recordForProject($task->project, $action, $task, $description, $actor);
+            }
 
             if (array_key_exists('followers', $data)) {
                 $newFollowerIds = collect($data['followers'] ?? [])->map(fn ($id): int => (int) $id)->diff($task->followers->pluck('id'));

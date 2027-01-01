@@ -6,6 +6,7 @@ use App\Enums\ProjectMemberRole;
 use App\Models\ProjectMember;
 use App\Models\User;
 use App\Policies\ProjectPolicy;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
@@ -42,6 +43,10 @@ class UpdateProjectMemberRoleAction
             }
 
             $member->update(['role' => $targetRole]);
+
+            if ($member->wasChanged('role')) {
+                app(ActivityLogger::class)->recordForProject($project, 'project.member_role_changed', $member, "Changed {$member->user->name}'s role to {$targetRole->value}.", $actor);
+            }
 
             return $member->fresh();
         });

@@ -38,7 +38,21 @@ class ProjectManagementTest extends TestCase
 
         foreach (['project.created', 'project.updated', 'project.deleted', 'task.created', 'task.updated', 'task.deleted'] as $action) {
             $this->getJson('/api/v1/activity-logs/my?action='.$action)
-                ->assertOk()->assertJsonPath('data.0.action', $action);
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.action', $action);
+        }
+    }
+
+    public function test_personal_task_changes_are_logged_once_without_a_project(): void
+    {
+        $this->actingAs($this->admin, 'sanctum');
+        $taskUrl = '/api/v1/tasks/'.$this->postJson('/api/v1/tasks', ['context' => 'other', 'title' => 'Personal audit task'])
+            ->assertCreated()->json('data.uuid');
+        $this->putJson($taskUrl, ['title' => 'Updated personal task'])->assertOk();
+        $this->deleteJson($taskUrl)->assertOk();
+
+        foreach (['task.created', 'task.updated', 'task.deleted'] as $action) {
+            $this->getJson('/api/v1/activity-logs/my?action='.$action)
+                ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.action', $action);
         }
     }
 

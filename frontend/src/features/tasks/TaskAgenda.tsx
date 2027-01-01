@@ -3,11 +3,11 @@ import { CalendarClock, ChevronDown, ChevronRight, CircleAlert, ListChecks } fro
 import { useId, useState } from 'react';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Pagination } from '@/components/ui/pagination';
 import { Progress } from '@/components/ui/progress';
+import { WorkStatusBadge } from '@/components/ui/work-status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { getSafeErrorMessage } from '@/features/auth/auth-validation';
 import { cn } from '@/lib/utils';
@@ -18,7 +18,7 @@ import type { Task } from './TasksRoute';
 type ScheduleGroup = 'overdue' | 'today' | 'tomorrow' | 'upcoming' | 'other';
 export type TaskSchedule = Record<ScheduleGroup | 'due_today' | 'due_tomorrow' | 'done_today', number>;
 export type TaskListResponse = ApiPaginatedResponse<Task> & { meta: ApiPaginatedResponse<Task>['meta'] & { schedule?: TaskSchedule } };
-type QueryParams = Record<string, string | number | undefined>;
+export type QueryParams = Record<string, string | number | undefined>;
 
 const groups = [
   { key: 'overdue', title: 'Overdue tasks' },
@@ -133,7 +133,7 @@ function TaskGroup({ group, title, actorId, params, schedule, open, onToggle, on
                       <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                         {task.due_date ? <time dateTime={task.due_date}>{task.due_date.slice(0, 10)}</time> : '—'}
                       </TableCell>
-                      <TableCell><Badge variant="secondary">{statusLabels[task.status]}</Badge></TableCell>
+                      <TableCell><WorkStatusBadge status={task.status} label={statusLabels[task.status]} /></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

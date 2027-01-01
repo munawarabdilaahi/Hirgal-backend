@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,6 +23,7 @@ class Task extends Model
     protected $fillable = [
         'uuid',
         'project_id',
+        'milestone_id',
         'parent_id',
         'title',
         'description',
@@ -72,9 +76,32 @@ class Task extends Model
         });
     }
 
+    /**
+     * Counts for withCount()/loadCount() on any model with a tasks relation. Cancelled tasks are
+     * left out, and overdue is judged by the calendar date in the actor's time zone.
+     *
+     * @return array<string, Closure(Builder<Task>): Builder<Task>>
+     */
+    public static function progressCounts(User $actor): array
+    {
+        $closed = [TaskStatus::Done, TaskStatus::Cancelled];
+        $today = CarbonImmutable::today($actor->timezone)->toDateString();
+
+        return [
+            'tasks as tasks_done_count' => fn (Builder $tasks): Builder => $tasks->where('status', TaskStatus::Done),
+            'tasks as tasks_open_count' => fn (Builder $tasks): Builder => $tasks->whereNotIn('status', $closed),
+            'tasks as tasks_overdue_count' => fn (Builder $tasks): Builder => $tasks->whereNotIn('status', $closed)->where('due_date', '<', $today),
+        ];
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function milestone(): BelongsTo
+    {
+        return $this->belongsTo(ProjectMilestone::class);
     }
 
     public function parent(): BelongsTo

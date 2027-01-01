@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
 use App\Services\Notification\NotificationService;
 use App\Services\Task\TaskService;
 use App\Support\TaskDescription;
@@ -45,6 +46,9 @@ class CreateTaskAction
 
             $task = Task::create([
                 'project_id' => $project?->id,
+                'milestone_id' => isset($data['milestone'])
+                    ? $project?->milestones()->where('uuid', $data['milestone'])->value('id')
+                    : null,
                 'parent_id' => $parentId,
                 'title' => $data['title'],
                 'description' => ($data['description_is_rich_text'] ?? false)
@@ -94,6 +98,10 @@ class CreateTaskAction
             }
 
             $task->followers()->sync($data['followers'] ?? []);
+
+            if ($project !== null) {
+                app(ActivityLogger::class)->recordForProject($project, 'task.created', $task, "Created task \"{$task->title}\".", $actor);
+            }
 
             return $task->load([...TaskService::EAGER, 'followers.profile']);
         });

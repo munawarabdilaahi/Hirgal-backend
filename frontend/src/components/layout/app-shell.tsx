@@ -3,13 +3,16 @@ import { Container } from '@/components/layout/primitives';
 import {
   Activity,
   CalendarDays,
+  ChartColumn,
   CheckSquare,
   ChevronDown,
-  CircleHelp,
+  ClipboardList,
   FolderKanban,
+  History,
   LayoutDashboard,
   Menu,
   MessageSquareText,
+  Palette,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
@@ -32,6 +35,7 @@ import { ThemeSwitcher } from '@/components/navigation/theme-switcher';
 import { NotificationBell } from '@/components/navigation/NotificationBell';
 import { UserMenu } from '@/components/navigation/user-menu';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { GlobalSearch } from '@/features/search/GlobalSearch';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasPermission } from '@/features/auth/permissions';
 import { hasAnyPermission } from '@/features/auth/permissions';
@@ -57,10 +61,11 @@ const navigationGroups: NavigationGroupConfig[] = [
     label: 'Workspace',
     items: [
       { label: 'Dashboard', icon: LayoutDashboard, to: '/dashboard' },
-      { label: 'My work', icon: CheckSquare, to: '/my-work', requiredPermission: 'tasks.view' },
+      { label: 'My work', icon: ClipboardList, to: '/my-work', requiredPermission: 'tasks.view' },
       { label: 'Projects', icon: FolderKanban, to: '/projects', requiredPermission: 'projects.view' },
       { label: 'Teams', icon: UsersRound, to: '/teams', requiredPermission: 'teams.view' },
       { label: 'Tasks', icon: CheckSquare, to: '/tasks' },
+      { label: 'Reports', icon: ChartColumn, to: '/reports', requiredPermission: 'tasks.view' },
     ],
   },
   {
@@ -85,7 +90,7 @@ const navigationGroups: NavigationGroupConfig[] = [
         to: '/users',
         requiredPermissions: ['users.view_directory', 'users.view'],
       },
-      { label: 'Activity', icon: CircleHelp, to: '/activity' },
+      { label: 'Activity', icon: History, to: '/activity' },
     ],
   },
   ...(import.meta.env.DEV
@@ -95,7 +100,7 @@ const navigationGroups: NavigationGroupConfig[] = [
           items: [
             {
               label: 'Design system',
-              icon: CircleHelp,
+              icon: Palette,
               to: '/dev/design-system',
             },
           ],
@@ -239,14 +244,15 @@ interface AppShellProps {
   children: React.ReactNode;
   breadcrumb: string;
   session?: WorkspaceSession;
-  wide?: boolean;
+  narrow?: boolean;
 }
 
 const SIDEBAR_MIN_WIDTH = 200;
 const SIDEBAR_MAX_WIDTH = 360;
 const SIDEBAR_RESIZE_STEP = 16;
 
-function AppShell({ breadcrumb, children, session, wide = false }: AppShellProps) {
+function AppShell({ breadcrumb, children, session, narrow = false }: AppShellProps) {
+  const { user } = useAuth();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [desktopNavigationOpen, setDesktopNavigationOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(256);
@@ -357,13 +363,14 @@ function AppShell({ breadcrumb, children, session, wide = false }: AppShellProps
             <p className="truncate text-sm font-medium sm:hidden">{breadcrumb}</p>
           </div>
           <div className="flex items-center gap-2">
+            <GlobalSearch user={session?.user ?? user} />
             <ThemeSwitcher />
             <NotificationBell session={session} />
             <UserMenu session={session} />
           </div>
         </header>
         <main className="workspace-surfaces px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <Container size={wide ? 'wide' : 'default'} className={cn('px-0 sm:px-0 lg:px-0', !wide && 'max-w-[69rem]')}>{children}</Container>
+          <Container size={narrow ? 'default' : 'wide'} className={cn('px-0 sm:px-0 lg:px-0', narrow && 'max-w-[69rem]')}>{children}</Container>
         </main>
       </div>
     </div>

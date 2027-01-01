@@ -9,6 +9,9 @@ export const projectKeys = {
   detail: (uuid: string) => [...projectKeys.all, 'detail', uuid] as const,
   members: (uuid: string, page = 1) => [...projectKeys.all, 'members', uuid, page] as const,
   teams: (uuid: string) => [...projectKeys.all, 'teams', uuid] as const,
+  milestones: (uuid: string) => [...projectKeys.all, 'milestones', uuid] as const,
+  files: (uuid: string, page: number) => [...projectKeys.all, 'files', uuid, page] as const,
+  activity: (uuid: string, page: number) => [...projectKeys.all, 'activity', uuid, page] as const,
 };
 
 export function useProjects(filters: ProjectFilters, enabled = true) {
@@ -27,12 +30,19 @@ export function useProjectTeams(uuid: string, enabled = true) {
   return useQuery({ queryKey: projectKeys.teams(uuid), queryFn: () => projectApi.teams(uuid), enabled: Boolean(uuid) && enabled });
 }
 
+export function useProjectMilestones(uuid: string) {
+  return useQuery({ queryKey: projectKeys.milestones(uuid), queryFn: () => projectApi.milestones(uuid), enabled: Boolean(uuid) });
+}
+
 export function useSaveProject(uuid?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: SaveProjectRequest) => uuid ? projectApi.update(uuid, request) : projectApi.create(request),
     onSuccess: async (project) => {
-      await queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: projectKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['tasks', 'dashboard'] }),
+      ]);
       queryClient.setQueryData(projectKeys.detail(project.uuid), project);
     },
   });
@@ -51,6 +61,7 @@ export function useProjectAction(action: 'archive' | 'remove') {
     onSuccess: async (_result, uuid) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: projectKeys.all }),
+        queryClient.invalidateQueries({ queryKey: ['tasks', 'dashboard'] }),
         ...(action === 'remove' ? [queryClient.invalidateQueries({ queryKey: ['teams'] })] : []),
       ]);
       if (action === 'remove') queryClient.removeQueries({ queryKey: projectKeys.detail(uuid) });
