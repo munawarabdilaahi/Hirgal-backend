@@ -2,8 +2,10 @@
 
 namespace App\Services\Audit;
 
+use App\Events\ActivityChanged;
 use App\Models\ActivityLog;
 use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -27,7 +29,7 @@ class ActivityLogger
         array $properties = [],
         ?Project $project = null
     ): ActivityLog {
-        return ActivityLog::query()->create([
+        $log = ActivityLog::query()->create([
             'user_id' => $actor?->id,
             'project_id' => $project?->id,
             'action' => $action,
@@ -39,6 +41,14 @@ class ActivityLogger
             'user_agent' => request()->userAgent(),
             'created_at' => now(),
         ]);
+
+        if ($subject instanceof Project && in_array($action, ActivityLogService::PROJECT_ACTIONS, true)) {
+            ActivityChanged::dispatch($subject->id, null, 'projects.view');
+        } elseif ($subject instanceof Task && in_array($action, ActivityLogService::TASK_ACTIONS, true)) {
+            ActivityChanged::dispatch($subject->project_id, $subject->creator_id, 'tasks.view');
+        }
+
+        return $log;
     }
 
     /**
