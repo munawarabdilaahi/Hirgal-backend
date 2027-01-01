@@ -51,20 +51,35 @@ describe('ProjectsRoute', () => {
     expect(screen.getByRole('link', { name: /new project/i })).toBeInTheDocument();
   });
 
-  it('shows loading, empty, error and retry states', async () => {
-    let resolveList: ((value: unknown) => void) | undefined;
-    projectApi.list.mockImplementationOnce(() => new Promise((resolve) => { resolveList = resolve; }));
+  it('shows the task progress returned with each project', async () => {
+    projectApi.list.mockResolvedValue({ success: true, message: 'ok', data: [{ ...project, progress: { done: 3, open: 1, overdue: 1 } }], meta: { current_page: 1, last_page: 1, per_page: 12, total: 1 } });
     renderWithProviders(<ProjectsRoute />);
-    expect(screen.getByRole('status', { name: 'Loading projects' })).toBeInTheDocument();
-    resolveList?.({ success: true, message: 'ok', data: [], meta: { current_page: 1, last_page: 1, per_page: 12, total: 0 } });
-    expect(await screen.findByText('No projects found')).toBeInTheDocument();
+    expect(await screen.findByRole('progressbar', { name: 'Atlas rollout progress' })).toBeInTheDocument();
+    expect(screen.getByText('3 of 4 tasks done')).toBeInTheDocument();
+    expect(screen.getByText('1 overdue')).toBeInTheDocument();
+  });
 
-    projectApi.list.mockRejectedValueOnce(new Error('network'));
-    const view = renderWithProviders(<ProjectsRoute />);
+  it('shows loading, empty, error and retry states', async () => {
+    const empty = { success: true, message: 'ok', data: [], meta: { current_page: 1, last_page: 1, per_page: 12, total: 0 } };
+    // The overview cards also list projects, so only answer the page's own request here.
+    let answerList: () => Promise<unknown>;
+    projectApi.list.mockImplementation(({ per_page }: { per_page: number }) => per_page === 1 ? Promise.resolve(empty) : answerList());
+    const listCalls = () => projectApi.list.mock.calls.filter(([filters]) => filters.per_page === 12).length;
+    let resolveList: ((value: unknown) => void) | undefined;
+    answerList = () => new Promise((resolve) => { resolveList = resolve; });
+    const first = renderWithProviders(<ProjectsRoute />);
+    expect(screen.getByRole('status', { name: 'Loading projects' })).toBeInTheDocument();
+    resolveList?.(empty);
+    expect(await screen.findByText('No projects found')).toBeInTheDocument();
+    first.unmount();
+
+    answerList = () => Promise.reject(new Error('network'));
+    renderWithProviders(<ProjectsRoute />);
     expect(await screen.findByText('Projects could not be loaded')).toBeInTheDocument();
+    answerList = () => Promise.resolve(empty);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(projectApi.list).toHaveBeenCalledTimes(3));
-    view.unmount();
+    expect(await screen.findByText('No projects found')).toBeInTheDocument();
+    expect(listCalls()).toBe(3);
   });
 
   it('submits supported search, status and pagination filters', async () => {

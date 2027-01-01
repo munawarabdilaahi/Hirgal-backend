@@ -81,7 +81,7 @@ class ProjectController extends Controller
         Gate::authorize('update', $project);
 
         $project = $this->projectService->updateProject($request->user(), $project, $request->validated());
-        $project->loadCount('projectMembers as members_count');
+        $this->projectService->loadSummary($request->user(), $project);
 
         return ApiResponse::success(
             data: new ProjectResource($project),

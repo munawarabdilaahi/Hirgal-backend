@@ -304,7 +304,7 @@ export function TasksView({ user, assignedToMe = false, closeCreateDialog, proje
       </PageHeader>
       {tasks.data ? (
         <>
-          <OverviewMetrics label="Task overview" metrics={[
+          <OverviewMetrics label="Task results overview" metrics={[
             { title: 'Matching tasks', description: 'Across all result pages', icon: List, color: 'text-primary', value: tasks.data.meta.total },
             { title: 'In progress', description: 'On this page', icon: Columns3, color: 'text-info', value: tasks.data.data.filter((task) => task.status === 'in_progress').length },
             { title: 'In review', description: 'On this page', icon: Eye, color: 'text-warning', value: tasks.data.data.filter((task) => task.status === 'in_review').length },

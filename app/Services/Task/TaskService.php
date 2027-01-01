@@ -204,7 +204,9 @@ class TaskService
     {
         return DB::transaction(function () use ($actor, $project, $data): Task {
             $record = $this->createTaskAction->execute($actor, $project, $data);
-            $this->activityLogger->record('task.created', $record, $actor, 'Created a task.');
+            if ($record->project === null) {
+                $this->activityLogger->record('task.created', $record, $actor, 'Created a task.');
+            }
 
             return $record;
         });
@@ -217,7 +219,9 @@ class TaskService
     {
         return DB::transaction(function () use ($task, $data, $actor): Task {
             $record = $this->updateTaskAction->execute($task, $data, $actor);
-            $this->activityLogger->record('task.updated', $record, $actor, 'Updated a task.');
+            if ($record->project === null) {
+                $this->activityLogger->record('task.updated', $record, $actor, 'Updated a task.');
+            }
 
             return $record;
         });
@@ -226,8 +230,10 @@ class TaskService
     public function deleteTask(Task $task, User $actor): Task
     {
         return DB::transaction(function () use ($task, $actor): Task {
-            $record = $this->deleteTaskAction->execute($task);
-            $this->activityLogger->record('task.deleted', $record, $actor, 'Deleted a task.');
+            $record = $this->deleteTaskAction->execute($task, $actor);
+            if ($record->project === null) {
+                $this->activityLogger->record('task.deleted', $record, $actor, 'Deleted a task.');
+            }
 
             return $record;
         });

@@ -254,8 +254,8 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
                       <TableCell>
                         <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => { setSelected(item.uuid); setInvitee(null); setEditing(false); mutation.reset(); }}>{item.title}</Button>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap"><time dateTime={item.start_time}>{new Date(item.start_time).toLocaleString()}</time></TableCell>
-                      <TableCell><Badge className="capitalize" variant="secondary">{item.status}</Badge></TableCell>
+                      <TableCell className="whitespace-nowrap"><time dateTime={item.start_time}>{formatDateTime(item.start_time, timeZone)}</time></TableCell>
+                      <TableCell><WorkStatusBadge status={item.status} /></TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
