@@ -2,13 +2,25 @@
 
 namespace App\Models;
 
+use App\Events\ActivityAccessChanged;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 
-class UserRole extends Model
+class UserRole extends Pivot
 {
     use HasFactory;
+
+    public $incrementing = true;
+
+    protected static function booted(): void
+    {
+        $refresh = static function (self $link): void {
+            ActivityAccessChanged::dispatch($link->user_id);
+        };
+        static::created($refresh);
+        static::deleted($refresh);
+    }
 
     protected $table = 'user_roles';
 
