@@ -257,6 +257,29 @@ export interface ApiDashboardSummary {
   tasks: ApiDashboardTasks | null;
 }
 
+export interface TaskReportFilters {
+  group: 'project' | 'team' | 'person';
+  date_by: 'due' | 'created' | 'completed';
+  from?: string;
+  to?: string;
+}
+
+export interface ApiTaskReportRow {
+  id: string | null;
+  name: string;
+  total: number;
+  done: number;
+  open: number;
+  overdue: number;
+  cancelled: number;
+  completion: number | null;
+}
+
+export interface ApiTaskReport {
+  rows: ApiTaskReportRow[];
+  totals: ApiTaskReportRow;
+}
+
 export interface ApiTaskProgress {
   done: number;
   open: number;

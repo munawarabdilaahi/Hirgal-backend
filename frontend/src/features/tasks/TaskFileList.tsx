@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { ActionConfirmation } from '@/components/ui/action-confirmation';
 import { Button } from '@/components/ui/button';
 import { getSafeErrorMessage } from '@/features/auth/auth-validation';
+import { saveBlob } from '@/lib/save-blob';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiTaskFile } from '@/services/api/contracts';
 import { invalidateProjectTaskData } from './task-queries';
@@ -18,12 +19,7 @@ function formatFileSize(bytes: number): string {
 
 async function saveFile(file: ApiTaskFile): Promise<void> {
   const { data } = await apiClient.get<Blob>(`/tasks/${file.task.uuid}/attachments/${file.id}`, { responseType: 'blob', timeout: 0 });
-  const url = URL.createObjectURL(data);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.file_name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(data, file.file_name);
 }
 
 export function TaskFileList({ files, taskLink }: { files: ApiTaskFile[]; taskLink?: (taskUuid: string) => string }) {

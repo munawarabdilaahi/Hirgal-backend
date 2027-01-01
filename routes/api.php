@@ -15,6 +15,7 @@ use App\Http\Controllers\Api\V1\Projects\ProjectController;
 use App\Http\Controllers\Api\V1\Projects\ProjectMemberController;
 use App\Http\Controllers\Api\V1\Projects\ProjectMilestoneController;
 use App\Http\Controllers\Api\V1\Projects\ProjectTeamController;
+use App\Http\Controllers\Api\V1\Reports\TaskReportController;
 use App\Http\Controllers\Api\V1\Tasks\TaskAssignmentController;
 use App\Http\Controllers\Api\V1\Tasks\TaskAttachmentController;
 use App\Http\Controllers\Api\V1\Tasks\TaskCommentController;
@@ -283,8 +284,10 @@ Route::prefix('v1')->group(function (): void {
             Route::delete('/{task}/assignees/{user}', [TaskAssignmentController::class, 'destroy'])->name('api.v1.tasks.unassign');
         });
 
-        // Dashboard summary
+        // Dashboard summary, task reports
         Route::get('/dashboard/summary', DashboardController::class)->name('api.v1.dashboard.summary');
+        Route::get('/reports/tasks', [TaskReportController::class, 'index'])->name('api.v1.reports.tasks.index');
+        Route::get('/reports/tasks/export', [TaskReportController::class, 'export'])->name('api.v1.reports.tasks.export');
 
         // Activity Audit (Phase 9). Read-only; audit records are append-only
         // and have no create/update/delete endpoints by design.

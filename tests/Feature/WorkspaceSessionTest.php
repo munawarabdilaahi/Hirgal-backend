@@ -97,19 +97,19 @@ class WorkspaceSessionTest extends TestCase
     public function test_task_pages_require_an_active_session_and_task_view_permission(): void
     {
         $this->withoutVite();
-        foreach (['/tasks', '/my-work'] as $path) {
+        foreach (['/tasks', '/my-work', '/reports'] as $path) {
             $this->get($path)->assertRedirectToRoute('login');
         }
 
         $user = User::factory()->create();
-        foreach (['/tasks', '/my-work'] as $path) {
+        foreach (['/tasks', '/my-work', '/reports'] as $path) {
             $this->actingAs($user)->get($path)->assertForbidden();
         }
 
         $this->seed([RoleSeeder::class, PermissionSeeder::class, RolePermissionSeeder::class]);
         $user->roles()->attach(Role::where('slug', UserRole::Member->value)->firstOrFail());
         $user->unsetRelation('roles');
-        foreach (['/tasks', '/my-work'] as $path) {
+        foreach (['/tasks', '/my-work', '/reports'] as $path) {
             $this->actingAs($user)->get($path)->assertInertia(fn (Assert $page) => $page
                 ->component('Workspace', false)
                 ->where('user.id', $user->id));

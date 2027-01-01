@@ -3,6 +3,7 @@ import { Container } from '@/components/layout/primitives';
 import {
   Activity,
   CalendarDays,
+  ChartColumn,
   CheckSquare,
   ChevronDown,
   ClipboardList,
@@ -63,6 +64,7 @@ const navigationGroups: NavigationGroupConfig[] = [
       { label: 'Projects', icon: FolderKanban, to: '/projects', requiredPermission: 'projects.view' },
       { label: 'Teams', icon: UsersRound, to: '/teams', requiredPermission: 'teams.view' },
       { label: 'Tasks', icon: CheckSquare, to: '/tasks' },
+      { label: 'Reports', icon: ChartColumn, to: '/reports', requiredPermission: 'tasks.view' },
     ],
   },
   {

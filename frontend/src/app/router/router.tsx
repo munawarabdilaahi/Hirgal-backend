@@ -23,6 +23,7 @@ import {
   ProjectDetailsPage,
   ProjectFormPage,
   ProjectsPage,
+  ReportsPage,
   ResetPasswordPage,
   TeamDetailsPage,
   TeamFormPage,
@@ -77,6 +78,7 @@ const routes: RouteObject[] = [
       { path: '/notifications', element: <NotificationsPage /> },
       { path: '/activity', element: <ActivityPage /> },
       { path: '/my-work', element: <RequirePermission permission="tasks.view"><MyWorkPage /></RequirePermission> },
+      { path: '/reports', element: <RequirePermission permission="tasks.view"><ReportsPage /></RequirePermission> },
       { path: '/appointments', element: <RequirePermission permission="appointments.view"><AppointmentsPage /></RequirePermission> },
       {
         path: '/users',

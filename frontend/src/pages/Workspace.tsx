@@ -10,6 +10,7 @@ import { RequireAnyPermission, RequirePermission } from '@/features/auth/compone
 import { ProjectDetailsRoute, ProjectFormRoute, ProjectsRoute } from '@/features/projects/ProjectsRoutes';
 import { TeamDetailsRoute, TeamFormRoute, TeamsRoute } from '@/features/teams/TeamsRoutes';
 import { TasksRoute } from '@/features/tasks/TasksRoute';
+import { ReportsRoute } from '@/features/reports/ReportsRoute';
 import { AppointmentsRoute } from '@/features/appointments/AppointmentsRoute';
 import { HabitsRoute } from '@/features/habits/pages/HabitsRoute';
 import { HabitFormRoute } from '@/features/habits/pages/HabitFormRoute';
@@ -74,6 +75,7 @@ function WorkspaceRoutes({ session }: { session: { user: ApiUser; frontendUrl: s
         <Route path="/teams/:teamUuid" element={<TeamDetailsRoute />} />
         <Route path="/tasks" element={<TasksRoute />} />
         <Route path="/my-work" element={<TasksRoute assignedToMe />} />
+        <Route path="/reports" element={<RequirePermission permission="tasks.view"><ReportsRoute /></RequirePermission>} />
         <Route path="/appointments" element={<RequirePermission permission="appointments.view"><AppointmentsRoute /></RequirePermission>} />
         <Route path="/habits" element={<RequirePermission permission="habits.manage"><HabitsRoute /></RequirePermission>} />
         <Route path="/habits/new" element={<RequirePermission permission="habits.manage"><HabitFormRoute /></RequirePermission>} />
