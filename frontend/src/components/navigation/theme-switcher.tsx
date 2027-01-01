@@ -22,7 +22,7 @@ function ThemeSwitcher() {
   const ActiveIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Laptop;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button aria-label={`Color theme: ${preference}`} size="icon" variant="outline">
           <ActiveIcon aria-hidden="true" className="size-4" />

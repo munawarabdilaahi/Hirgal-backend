@@ -6,6 +6,7 @@ use App\Enums\AccountStatus;
 use App\Models\User;
 use App\Services\Security\TwoFactorAuthenticationService;
 use App\Services\Security\TwoFactorChallengeService;
+use App\Services\WorkspaceTrial;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -53,6 +54,7 @@ class LoginUserAction
                 $locked->forceFill([
                     'last_login_at' => now(),
                 ])->saveQuietly();
+                app(WorkspaceTrial::class)->startForAdministrator($locked);
 
                 return [
                     'user' => $locked,
@@ -81,6 +83,7 @@ class LoginUserAction
         $user->forceFill([
             'last_login_at' => now(),
         ])->saveQuietly();
+        app(WorkspaceTrial::class)->startForAdministrator($user);
 
         return [
             'user' => $user,
@@ -154,6 +157,7 @@ class LoginUserAction
         $user->forceFill([
             'last_login_at' => now(),
         ])->saveQuietly();
+        app(WorkspaceTrial::class)->startForAdministrator($user);
 
         return $user;
     }

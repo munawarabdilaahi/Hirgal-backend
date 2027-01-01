@@ -20,7 +20,20 @@ const frontendEnvSchema = z.object({
   VITE_REVERB_SCHEME: z.enum(['http', 'https']).default('http'),
 });
 
-const parsedEnv = frontendEnvSchema.safeParse(import.meta.env);
+function workspaceSetting(name: string): string | undefined {
+  return typeof document === 'undefined'
+    ? undefined
+    : document.querySelector<HTMLMetaElement>(`meta[name="hirgal-${name}"]`)?.content;
+}
+
+const parsedEnv = frontendEnvSchema.safeParse({
+  ...import.meta.env,
+  VITE_API_BASE_URL: workspaceSetting('api-base-url') ?? import.meta.env.VITE_API_BASE_URL,
+  VITE_REVERB_APP_KEY: workspaceSetting('reverb-key') ?? import.meta.env.VITE_REVERB_APP_KEY,
+  VITE_REVERB_HOST: workspaceSetting('reverb-host') ?? import.meta.env.VITE_REVERB_HOST,
+  VITE_REVERB_PORT: workspaceSetting('reverb-port') ?? import.meta.env.VITE_REVERB_PORT,
+  VITE_REVERB_SCHEME: workspaceSetting('reverb-scheme') ?? import.meta.env.VITE_REVERB_SCHEME,
+});
 
 if (!parsedEnv.success) {
   const issues = parsedEnv.error.issues.map((issue) => issue.message).join(' ');

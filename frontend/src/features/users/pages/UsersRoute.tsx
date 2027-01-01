@@ -1,3 +1,5 @@
+import { Building2 as DepartmentIcon, UsersRound as PeopleIcon } from 'lucide-react';
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
 import { SearchInput } from '@/components/ui/search-input';
 import { PageHeader } from '@/components/layout/primitives';
 import { useMemo, useState } from 'react';
@@ -142,6 +144,10 @@ function CollaborativeDirectory() {
         </div>
         <UserCreationActions canCreate={hasPermission(user, 'users.create')} canInvite={hasPermission(user, 'users.invite')} />
       </PageHeader>
+      {meta ? <OverviewMetrics label="People overview" metrics={[
+        { title: 'Matching people', description: 'Across all result pages', icon: PeopleIcon, color: 'text-primary', value: meta.total },
+        { title: 'Departments represented', description: 'On this page', icon: DepartmentIcon, color: 'text-info', value: new Set(users.map((person) => person.department?.trim()).filter(Boolean)).size },
+      ]} /> : null}
 
       <Card>
         <CardContent className="grid gap-3 pt-6 md:grid-cols-[minmax(16rem,1fr)_minmax(12rem,0.55fr)_auto]">

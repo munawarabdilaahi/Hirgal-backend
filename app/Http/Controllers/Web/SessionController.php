@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Auth\LoginRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Services\Security\TwoFactorChallengeService;
+use App\Services\WorkspaceTrial;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,6 +63,7 @@ class SessionController extends Controller
 
         Auth::guard('web')->login($user, $request->boolean('remember'));
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
+        app(WorkspaceTrial::class)->startForAdministrator($user);
 
         return redirect()->intended(route('dashboard'));
     }

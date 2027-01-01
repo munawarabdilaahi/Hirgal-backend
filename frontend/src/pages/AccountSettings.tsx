@@ -16,6 +16,7 @@ export default function AccountSettingsPage({ user, onUserChanged }: {
       onUserChanged={onUserChanged}
       save={save}
       user={user}
+      workspacePlans
     />
   );
 }

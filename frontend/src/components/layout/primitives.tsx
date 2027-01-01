@@ -31,7 +31,7 @@ interface PageHeaderProps extends Omit<HTMLAttributes<HTMLElement>, 'title'>, Pa
 
 function PageHeader({ actions, children, className, description, eyebrow, title, ...props }: PageHeaderProps) {
   return (
-    <header className={cn('flex flex-wrap items-end justify-between gap-4 border-b pb-4', className)} {...props}>
+    <header data-workspace-heading="" className={cn('flex flex-wrap items-end justify-between gap-4 border-b pb-4', className)} {...props}>
       {children ?? <>
       <div className="min-w-0">
         {eyebrow ? (
@@ -39,7 +39,7 @@ function PageHeader({ actions, children, className, description, eyebrow, title,
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-page-title font-semibold tracking-tight">{title}</h1>
         {description ? (
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {description}

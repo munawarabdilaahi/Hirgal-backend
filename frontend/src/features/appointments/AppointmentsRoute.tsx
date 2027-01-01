@@ -1,3 +1,6 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
+import { CalendarDays, CircleCheck, Clock } from 'lucide-react';
 import { SearchInput } from '@/components/ui/search-input';
 import { DateField } from '@/components/ui/date-field';
 import { DateTimeField } from '@/components/ui/date-time-field';
@@ -201,6 +204,12 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
           <Button onClick={() => { setSelected(null); setContext('personal'); setContextSearch(''); setEditing(true); mutation.reset(); }}>Add booking</Button>
         )}
       </PageHeader>
+      {appointments.data ? <OverviewMetrics label="Appointment overview" metrics={[
+        { title: 'Matching appointments', description: 'In the selected date range', icon: CalendarDays, color: 'text-primary', value: appointments.data.meta.total },
+        { title: 'Scheduled', description: 'On this page', icon: Clock, color: 'text-info', value: appointments.data.data.filter((item) => item.status === 'scheduled').length },
+        { title: 'Confirmed', description: 'On this page', icon: CircleCheck, color: 'text-success', value: appointments.data.data.filter((item) => item.status === 'confirmed').length },
+      ]} /> : null}
+
       {conflict && <p role="status">Saved with a scheduling conflict. Review participant availability.</p>}
       {!editing && !inviteOpen && !confirmation && mutation.isError && <p role="alert">{Object.values(getApiValidationErrors(mutation.error)).join(' ') || getSafeErrorMessage(mutation.error)}</p>}
       <form className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4" onSubmit={(event) => {
@@ -235,14 +244,24 @@ function AppointmentsView({ user, closeCreateDialog }: { user: ApiUser | null; c
       {appointments.data && (
         <>
           {appointments.data.data.length === 0 && <EmptyState title="No appointments in this range." />}
-          <ul className="divide-y rounded-xl border bg-card empty:hidden">
-            {appointments.data.data.map((item) => (
-              <li key={item.uuid} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => { setSelected(item.uuid); setInvitee(null); setEditing(false); mutation.reset(); }}>{item.title}</Button>
-                <span className="text-sm text-muted-foreground">{formatDateTime(item.start_time, timeZone)} · <WorkStatusBadge status={item.status} /></span>
-              </li>
-            ))}
-          </ul>
+          {appointments.data.data.length > 0 && (
+            <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+              <Table aria-label="Appointments" className="min-w-[32rem]">
+                <TableHeader><TableRow><TableHead>Appointment</TableHead><TableHead>Starts</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {appointments.data.data.map((item) => (
+                    <TableRow key={item.uuid}>
+                      <TableCell>
+                        <Button className="h-auto max-w-full justify-start text-left whitespace-normal wrap-anywhere" variant="ghost" onClick={() => { setSelected(item.uuid); setInvitee(null); setEditing(false); mutation.reset(); }}>{item.title}</Button>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap"><time dateTime={item.start_time}>{new Date(item.start_time).toLocaleString()}</time></TableCell>
+                      <TableCell><Badge className="capitalize" variant="secondary">{item.status}</Badge></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
           <Pagination currentPage={page} totalPages={appointments.data.meta.last_page} onPageChange={setPage} />
         </>
       )}

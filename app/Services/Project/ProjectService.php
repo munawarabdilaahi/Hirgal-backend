@@ -15,7 +15,9 @@ use App\Models\ProjectMember;
 use App\Models\Task;
 use App\Models\User;
 use App\Policies\ProjectPolicy;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class ProjectService
 {
@@ -28,6 +30,7 @@ class ProjectService
         protected AddProjectMemberAction $addProjectMemberAction,
         protected UpdateProjectMemberRoleAction $updateProjectMemberRoleAction,
         protected RemoveProjectMemberAction $removeProjectMemberAction,
+        private readonly ActivityLogger $activityLogger,
     ) {}
 
     /**
@@ -125,15 +128,25 @@ class ProjectService
      */
     public function createProject(User $actor, array $data): Project
     {
-        return $this->createProjectAction->execute($actor, $data);
+        return DB::transaction(function () use ($actor, $data): Project {
+            $record = $this->createProjectAction->execute($actor, $data);
+            $this->activityLogger->record('project.created', $record, $actor, 'Created a project.');
+
+            return $record;
+        });
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateProject(Project $project, array $data): Project
+    public function updateProject(User $actor, Project $project, array $data): Project
     {
-        return $this->updateProjectAction->execute($project, $data);
+        return DB::transaction(function () use ($actor, $project, $data): Project {
+            $record = $this->updateProjectAction->execute($project, $data);
+            $this->activityLogger->record('project.updated', $record, $actor, 'Updated a project.');
+
+            return $record;
+        });
     }
 
     public function archiveProject(Project $project): Project
@@ -146,9 +159,14 @@ class ProjectService
         return $this->restoreProjectAction->execute($project);
     }
 
-    public function deleteProject(Project $project): Project
+    public function deleteProject(User $actor, Project $project): Project
     {
-        return $this->deleteProjectAction->execute($project);
+        return DB::transaction(function () use ($actor, $project): Project {
+            $record = $this->deleteProjectAction->execute($project);
+            $this->activityLogger->record('project.deleted', $record, $actor, 'Deleted a project.');
+
+            return $record;
+        });
     }
 
     /**

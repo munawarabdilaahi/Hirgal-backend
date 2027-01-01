@@ -2,14 +2,17 @@
 
 use App\Http\Controllers\Web\InvitationController;
 use App\Http\Controllers\Web\PasswordController;
+use App\Http\Controllers\Web\PlanSettingsController;
 use App\Http\Controllers\Web\ProfileController;
 use App\Http\Controllers\Web\SessionController;
 use App\Http\Controllers\Web\WorkspaceController;
+use App\Http\Middleware\EnforceWorkspaceTrial;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Appointment;
 use App\Models\Habit;
 use App\Models\Task;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -17,7 +20,7 @@ Route::get('/', function () {
         return redirect()->route('dashboard');
     }
 
-    return redirect()->route('login');
+    return view('welcome', ['plans' => DB::table('plans')->orderBy('id')->get()]);
 });
 
 Route::middleware(HandleInertiaRequests::class)->group(function (): void {
@@ -28,7 +31,7 @@ Route::middleware(HandleInertiaRequests::class)->group(function (): void {
         Route::post('/two-factor-challenge', [SessionController::class, 'storeTwoFactor'])->middleware('throttle:10,1')->name('two-factor.verify');
         Route::post('/two-factor-challenge/cancel', [SessionController::class, 'cancelTwoFactor'])->name('two-factor.cancel');
         Route::get('/invitations/accept', [InvitationController::class, 'create'])->name('invitations.accept');
-        Route::post('/invitations/accept', [InvitationController::class, 'store'])->middleware('throttle:10,1')->name('invitations.store');
+        Route::post('/invitations/accept', [InvitationController::class, 'store'])->middleware(['throttle:10,1', EnforceWorkspaceTrial::class])->name('invitations.store');
     });
 
     Route::get('/forgot-password', [PasswordController::class, 'requestLink'])->name('password.request');
@@ -36,10 +39,12 @@ Route::middleware(HandleInertiaRequests::class)->group(function (): void {
     Route::get('/reset-password', [PasswordController::class, 'edit'])->name('password.reset');
     Route::post('/reset-password', [PasswordController::class, 'update'])->middleware('throttle:password-reset')->name('password.update');
 
-    Route::middleware(['auth', 'auth.session', 'account.active'])->group(function (): void {
+    Route::middleware(['auth', 'auth.session', 'account.active', EnforceWorkspaceTrial::class])->group(function (): void {
         Route::get('/dashboard', [SessionController::class, 'dashboard'])->name('dashboard');
         Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
         Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::get('/settings/plans', [PlanSettingsController::class, 'index'])->name('settings.plans.index');
+        Route::put('/settings/plans/{plan}', [PlanSettingsController::class, 'update'])->name('settings.plans.update');
         Route::get('/projects', WorkspaceController::class)->name('projects.index');
         Route::get('/projects/new', WorkspaceController::class)->name('projects.create');
         Route::get('/projects/{project}/edit', WorkspaceController::class)->name('projects.edit');

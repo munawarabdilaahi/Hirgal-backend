@@ -1,3 +1,6 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
+import { UserRound } from 'lucide-react';
 import { SearchInput } from '@/components/ui/search-input';
 import { ConfirmRemoveButton } from '@/components/ui/action-confirmation';
 import { FormDialog, FormDialogActions } from '@/components/ui/form-dialog';
@@ -68,15 +71,44 @@ export function TeamsRoute() {
   const teams = query.data?.data ?? [];
   return <section aria-labelledby="teams-title" className="space-y-6">
     <PageHeader><div className="space-y-2"><p className="text-sm font-medium text-primary">People &amp; delivery</p><h1 className="text-2xl font-semibold tracking-tight" id="teams-title">Teams</h1><p className="max-w-2xl text-sm leading-6 text-muted-foreground">Browse teams you lead, belong to, or share a project with.</p></div>{hasPermission(user, 'teams.create') ? <Button asChild><Link to="?editor=create"><Plus aria-hidden="true" className="size-4" />New team</Link></Button> : null}</PageHeader>
+    {query.data ? <OverviewMetrics label="Team overview" metrics={[
+      { title: 'Matching teams', description: 'Across all result pages', icon: UsersRound, color: 'text-primary', value: query.data.meta.total },
+      { title: 'Teams with a lead', description: 'On this page', icon: UserRound, color: 'text-info', value: teams.filter((team) => team.leader).length },
+    ]} /> : null}
+
     <Card><CardContent className="pt-6"><label className="relative block"><span className="sr-only">Search teams</span><Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><SearchInput className="pl-9" maxLength={100} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search teams" value={search} /></label></CardContent></Card>
-    {query.isPending ? <LoadingState label="Loading teams" layout="cards" /> : query.isError ? <ErrorState description={errorMessage(query.error)} onRetry={() => void query.refetch()} title="Teams could not be loaded" /> : teams.length === 0 ? <EmptyState description="Teams you can access will appear here. Try another search or create a team if you have permission." title="No teams found" /> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{teams.map((team) => <TeamCard key={team.uuid} team={team} />)}</div>}
+    {query.isPending ? <LoadingState label="Loading teams" layout="cards" /> : query.isError ? <ErrorState description={errorMessage(query.error)} onRetry={() => void query.refetch()} title="Teams could not be loaded" /> : teams.length === 0 ? <EmptyState description="Teams you can access will appear here. Try another search or create a team if you have permission." title="No teams found" /> : <TeamsTable teams={teams} />}
     {query.data?.meta ? <Pagination currentPage={query.data.meta.current_page} onPageChange={setPage} totalPages={query.data.meta.last_page} /> : null}
   {searchParams.get('editor') === 'create' && <TeamFormDialog onClose={closeEditor} />}
     </section>;
 }
 
-function TeamCard({ team }: { team: ApiTeam }) {
-  return <Card className="transition-shadow hover:shadow-md"><CardHeader className="gap-3"><div className="flex items-center justify-between"><UsersRound aria-hidden="true" className="size-5 text-primary" /><span className="text-xs text-muted-foreground">{team.members_count ?? 0} members</span></div><CardTitle><Link className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/teams/${team.uuid}`}>{team.name}</Link></CardTitle><CardDescription>{team.description || 'No description provided.'}</CardDescription></CardHeader><CardContent className="text-sm">{team.leader ? <UserIdentity name={team.leader.name} detail={team.leader.job_title ?? 'Team leader'} imageUrl={team.leader.avatar_url} /> : <p className="text-muted-foreground">No team lead listed</p>}</CardContent></Card>;
+function TeamsTable({ teams }: { teams: ApiTeam[] }) {
+  return (
+    <Card className="min-w-0 overflow-hidden">
+      <Table aria-label="Teams" className="min-w-[34rem]">
+        <TableHeader><TableRow><TableHead>Team</TableHead><TableHead>Team lead</TableHead><TableHead>Members</TableHead><TableHead>Actions</TableHead></TableRow></TableHeader>
+        <TableBody>
+          {teams.map((team) => (
+            <TableRow key={team.uuid}>
+              <TableCell className="min-w-48">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground"><UsersRound aria-hidden="true" className="size-4" /></span>
+                  <div className="min-w-0">
+                    <Link className="font-semibold hover:underline" to={`/teams/${team.uuid}`}>{team.name}</Link>
+                    <p className="text-muted-foreground">{team.description || 'No description provided.'}</p>
+                  </div>
+                </div>
+              </TableCell>
+              <TableCell>{team.leader ? <UserIdentity name={team.leader.name} detail={team.leader.job_title ?? 'Team leader'} imageUrl={team.leader.avatar_url} /> : 'Not listed'}</TableCell>
+              <TableCell className="tabular-nums">{team.members_count ?? '—'}</TableCell>
+              <TableCell><Button asChild size="sm" variant="ghost"><Link aria-label={`Open ${team.name}`} to={`/teams/${team.uuid}`}>Open</Link></Button></TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
+  );
 }
 
 export function TeamDetailsRoute() {

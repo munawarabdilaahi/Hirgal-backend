@@ -1,3 +1,4 @@
+import './overview-motion.css';
 import { Container } from '@/components/layout/primitives';
 import {
   Activity,
@@ -164,7 +165,7 @@ function Sidebar({ onNavigate, session }: SidebarProps) {
 
           return (
           <section aria-label={group.label} key={group.label}>
-            <h2 className="mb-2 px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-sidebar-muted">
+            <h2 className="mb-2 px-2 text-xs font-semibold uppercase tracking-[0.12em] text-sidebar-muted" data-typography="secondary">
               {group.label}
             </h2>
             <ul className="space-y-1">
@@ -363,8 +364,8 @@ function AppShell({ breadcrumb, children, session, narrow = false }: AppShellPro
             <UserMenu session={session} />
           </div>
         </header>
-        <main className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <Container size={narrow ? 'default' : 'wide'} className={cn('px-0 sm:px-0 lg:px-0', narrow && 'max-w-[69rem]')}>{children}</Container>
+        <main className="workspace-surfaces px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          <Container size={wide ? 'wide' : 'default'} className={cn('px-0 sm:px-0 lg:px-0', !wide && 'max-w-[69rem]')}>{children}</Container>
         </main>
       </div>
     </div>

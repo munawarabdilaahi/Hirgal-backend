@@ -9,6 +9,7 @@ use App\Enums\AccountStatus;
 use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\WorkspaceCapacity;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,8 @@ class UserService
     public function createUser(array $data): User
     {
         return DB::transaction(function () use ($data): User {
+            app(WorkspaceCapacity::class)->ensureAvailable();
+
             $role = Role::where('slug', UserRole::Member->value)->firstOrFail();
 
             try {
@@ -47,7 +50,7 @@ class UserService
             $user->profile()->create();
 
             return $user->load(['roles.permissions', 'profile']);
-        });
+        }, 3);
     }
 
     /**

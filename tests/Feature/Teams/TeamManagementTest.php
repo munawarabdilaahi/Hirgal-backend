@@ -259,6 +259,16 @@ class TeamManagementTest extends TestCase
             ->assertJsonPath('data', null);
 
         $this->assertSoftDeleted('teams', ['id' => $team->id]);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'team.deleted', 'user_id' => $this->admin->id, 'subject_id' => $team->id]);
+    }
+
+    public function test_team_creation_appears_in_personal_activity(): void
+    {
+        $headers = $this->auth($this->admin, 'admin');
+        $this->postJson('/api/v1/teams', ['name' => 'Audit verification'], $headers)->assertCreated();
+
+        $this->getJson('/api/v1/activity-logs/my?action=team.created', $headers)->assertOk()
+            ->assertJsonPath('data.0.action', 'team.created');
     }
 
     public function test_unknown_team_uuid_returns_404(): void

@@ -21,6 +21,27 @@ class ProjectManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_project_and_task_lifecycle_appears_in_activity(): void
+    {
+        $this->actingAs($this->admin, 'sanctum');
+        $project = $this->postJson('/api/v1/projects', ['name' => 'Activity QA'])
+            ->assertCreated()->json('data.uuid');
+        $projectUrl = '/api/v1/projects/'.$project;
+        $this->putJson($projectUrl, ['name' => 'Updated Activity QA'])->assertOk();
+
+        $task = $this->postJson($projectUrl.'/tasks', ['title' => 'Audit task'])
+            ->assertCreated()->json('data.uuid');
+        $taskUrl = '/api/v1/tasks/'.$task;
+        $this->putJson($taskUrl, ['title' => 'Updated audit task'])->assertOk();
+        $this->deleteJson($taskUrl)->assertOk();
+        $this->deleteJson($projectUrl)->assertOk();
+
+        foreach (['project.created', 'project.updated', 'project.deleted', 'task.created', 'task.updated', 'task.deleted'] as $action) {
+            $this->getJson('/api/v1/activity-logs/my?action='.$action)
+                ->assertOk()->assertJsonPath('data.0.action', $action);
+        }
+    }
+
     protected User $admin;
 
     protected User $pm;

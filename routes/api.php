@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Teams\TeamController;
 use App\Http\Controllers\Api\V1\Teams\TeamMemberController;
 use App\Http\Controllers\Api\V1\User\UserController;
 use App\Http\Controllers\Api\V1\User\UserInvitationController;
+use App\Http\Middleware\EnforceWorkspaceTrial;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -44,7 +45,7 @@ Route::prefix('v1')->group(function (): void {
     */
     Route::prefix('auth')->group(function (): void {
         Route::post('/register', [AuthController::class, 'register'])
-            ->middleware('throttle:10,1')
+            ->middleware(['throttle:10,1', EnforceWorkspaceTrial::class])
             ->name('api.v1.auth.register');
 
         Route::post('/login', [AuthController::class, 'login'])
@@ -82,7 +83,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:30,1')
             ->name('api.v1.invitations.inspect');
 
-        Route::post('/accept', [InvitationController::class, 'accept'])
+        Route::post('/accept', [InvitationController::class, 'accept'])->middleware(EnforceWorkspaceTrial::class)
             ->middleware('throttle:10,1')
             ->name('api.v1.invitations.accept');
     });
@@ -101,7 +102,7 @@ Route::prefix('v1')->group(function (): void {
     | Protected Routes (Authenticated & Active Account)
     |----------------------------------------------------------------------
     */
-    Route::middleware(['auth:sanctum', 'account.active'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'account.active', EnforceWorkspaceTrial::class])->group(function (): void {
         // Authenticated Session & Profile
         Route::prefix('auth')->group(function (): void {
             Route::post('/logout', [AuthController::class, 'logout'])->name('api.v1.auth.logout');

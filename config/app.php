@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'workspace_trials' => env('HIRGAL_WORKSPACE_TRIALS', false),
 
     /*
     |--------------------------------------------------------------------------

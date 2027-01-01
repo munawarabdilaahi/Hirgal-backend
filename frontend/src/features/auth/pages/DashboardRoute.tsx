@@ -19,6 +19,8 @@ import { statuses, type Task } from '@/features/tasks/TasksRoute';
 import type { Appointment } from '@/features/appointments/AppointmentsRoute';
 import { apiClient } from '@/services/api/apiClient';
 import type { ApiPaginatedResponse, ApiUser } from '@/services/api/contracts';
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
+import { TaskWorkload } from '@/components/layout/TaskWorkload';
 
 export function DashboardRoute() {
   const { user } = useAuth();
@@ -112,23 +114,10 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
       {editor === 'task' && <TaskCreateDialog user={user} onClose={() => setEditor(null)} />}
       {editor === 'booking' && canAddBooking && <BookingCreateDialog user={user} onClose={() => setEditor(null)} />}
 
-      {metrics.length > 0 && (
-        <section aria-label="Workspace overview" className="grid gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
-          {metrics.map(({ title, description, value, pending, icon: Icon, color }) => (
-            <div className="min-w-0 rounded-xl border bg-card p-4" key={title}>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm text-muted-foreground">{title}</h2>
-                <Icon aria-hidden="true" className={`size-4 shrink-0 ${color}`} />
-              </div>
-              <div className="mt-2 flex h-8 items-center">
-                {pending ? <LoadingState label={`Loading ${title.toLowerCase()}`} layout="inline" className="max-w-10" /> : <p className="text-2xl font-semibold tracking-tight tabular-nums">{value ?? '—'}</p>}
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">{description}</p>
-            </div>
-          ))}
-        </section>
-      )}
+      <OverviewMetrics label="Workspace overview" metrics={metrics} />
       {canViewProjects && projects.isError && <ErrorState description={getSafeErrorMessage(projects.error)} title="Active project count unavailable" onRetry={() => void projects.refetch()} />}
+
+      {canViewTasks && tasks.isSuccess && tasks.data.length > 0 && <TaskWorkload tasks={tasks.data} today={today} />}
 
       {canViewAppointments && (
         <section aria-labelledby="next-appointment" className="space-y-3">
@@ -139,7 +128,7 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
           {appointments.isError ? <ErrorState description={getSafeErrorMessage(appointments.error)} title="Could not load appointments" onRetry={() => void appointments.refetch()} /> : appointments.isPending ? (
             <LoadingState label="Loading appointments" rows={1} rowClassName="min-h-27" />
           ) : nextAppointment ? (
-            <div className="flex min-h-27 flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
+            <div className="dashboard-enter flex min-h-27 flex-wrap items-center gap-4 rounded-xl border bg-card p-4">
               <span className="rounded-lg bg-muted p-2.5 text-primary"><CalendarDays aria-hidden="true" className="size-5" /></span>
               <div className="min-w-0 flex-1 break-words">
                 <p className="font-medium">{nextAppointment.title}</p>

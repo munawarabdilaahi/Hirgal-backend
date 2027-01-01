@@ -27,6 +27,21 @@ class AppointmentApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_appointment_creation_and_deletion_appear_in_personal_activity(): void
+    {
+        $actor = $this->userWithPermissions(['appointments.create', 'appointments.view', 'appointments.delete']);
+        $this->actingAs($actor, 'sanctum');
+
+        $uuid = $this->postJson('/api/v1/appointments', $this->payload())
+            ->assertCreated()->json('data.appointment.uuid');
+        $this->deleteJson('/api/v1/appointments/'.$uuid)->assertSuccessful();
+
+        $this->getJson('/api/v1/activity-logs/my?action=appointment.created')->assertOk()
+            ->assertJsonPath('data.0.action', 'appointment.created');
+        $this->getJson('/api/v1/activity-logs/my?action=appointment.deleted')->assertOk()
+            ->assertJsonPath('data.0.action', 'appointment.deleted');
+    }
+
     /**
      * Pin the clock before the fixed 2026-11-08 fixture dates so lifecycle rules stay deterministic.
      */

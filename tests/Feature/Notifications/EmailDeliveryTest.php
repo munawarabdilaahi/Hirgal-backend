@@ -67,6 +67,22 @@ class EmailDeliveryTest extends TestCase
         $this->assertSame('Access Your Workspace', $mail->actionText);
     }
 
+    public function test_welcome_email_renders_the_hirgal_logo_and_branded_action(): void
+    {
+        config([
+            'app.url' => 'https://hirgal.example/',
+            'app.frontend_url' => 'https://workspace.hirgal.example',
+        ]);
+
+        $html = (new WelcomeNotification)->toMail($this->user)->render()->toHtml();
+
+        $this->assertFileExists(public_path('hirgal-email-logo.png'));
+        $this->assertStringContainsString('src="https://hirgal.example/hirgal-email-logo.png"', $html);
+        $this->assertStringContainsString('href="https://workspace.hirgal.example"', $html);
+        $this->assertStringContainsString('Access Your Workspace', $html);
+        $this->assertStringContainsString('background-color: #075c68', $html);
+    }
+
     public function test_welcome_notification_respects_email_preferences(): void
     {
         $this->user->profile->update([

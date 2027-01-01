@@ -1,4 +1,4 @@
-import { Bell, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, LockKeyhole } from 'lucide-react';
+import { Bell, CreditCard, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, LockKeyhole } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/primitives';
@@ -9,8 +9,9 @@ import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { SecuritySection } from './SecuritySection';
 import { SessionsSection } from './SessionsSection';
+import { PlansSection } from './PlansSection';
 
-export type AccountSection = 'profile' | 'security' | 'sessions' | 'notifications' | 'preferences' | 'privacy';
+export type AccountSection = 'profile' | 'security' | 'sessions' | 'notifications' | 'preferences' | 'privacy' | 'plans';
 
 const sections: { id: AccountSection; label: string; description: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: 'profile', label: 'Profile', description: 'Photo, name, and contact details', icon: UserRound },
@@ -19,6 +20,7 @@ const sections: { id: AccountSection; label: string; description: string; icon: 
   { id: 'notifications', label: 'Notifications', description: 'What you get notified about', icon: Bell },
   { id: 'preferences', label: 'Preferences', description: 'Language, dates, times', icon: SlidersHorizontal },
   { id: 'privacy', label: 'Privacy and data', description: 'Export, deactivate, delete', icon: LockKeyhole },
+  { id: 'plans', label: 'Plans', description: 'Pricing, member limits, and trials', icon: CreditCard },
 ];
 
 function isSection(value: string | null): value is AccountSection {
@@ -30,15 +32,18 @@ export function AccountSettings({
   save,
   onUserChanged,
   onSignedOut,
+  workspacePlans = false,
 }: {
   user: ApiUser;
   save: (payload: UpdateProfileRequest) => Promise<void>;
   onUserChanged: (user: ApiUser) => void;
   onSignedOut: () => void;
+  workspacePlans?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const requested = params.get('section');
-  const active: AccountSection = isSection(requested) ? requested : 'profile';
+  const canManagePlans = workspacePlans && user.roles?.some((role) => role.slug === 'system-admin');
+  const active: AccountSection = isSection(requested) && (requested !== 'plans' || canManagePlans) ? requested : 'profile';
   const profile = user.profile ?? null;
   const timeFormat = profile?.time_format ?? '24h';
 
@@ -58,7 +63,7 @@ export function AccountSettings({
       <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav aria-label="Account settings sections" className="lg:sticky lg:top-20 lg:self-start">
           <ul className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
-            {sections.map((section) => {
+            {sections.filter((section) => section.id !== 'plans' || canManagePlans).map((section) => {
               const Icon = section.icon;
               const selected = active === section.id;
               return (
@@ -103,6 +108,7 @@ export function AccountSettings({
           {active === 'notifications' ? <NotificationsSection profile={profile} save={save} /> : null}
           {active === 'preferences' ? <PreferencesSection profile={profile} save={save} user={user} /> : null}
           {active === 'privacy' ? <PrivacySection onSignedOut={onSignedOut} /> : null}
+          {active === 'plans' ? <PlansSection userId={user.id} /> : null}
         </div>
       </div>
     </div>
