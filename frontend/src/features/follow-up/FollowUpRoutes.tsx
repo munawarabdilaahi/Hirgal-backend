@@ -1,3 +1,6 @@
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
+import { Bell, Inbox } from 'lucide-react';
 import { DateField } from '@/components/ui/date-field';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceOption, ChoiceSelect } from '@/components/ui/choice-select';
@@ -81,6 +84,10 @@ export function NotificationsRoute() {
           )}
         </div>
       </PageHeader>
+      <OverviewMetrics label="Inbox overview" metrics={[
+        { title: 'Unread', description: 'Across your inbox', icon: Bell, color: 'text-primary', value: unread.data?.unread_count, pending: unread.isPending },
+        { title: 'Matching notifications', description: 'For the selected filter', icon: Inbox, color: 'text-info', value: notifications.data?.meta.total, pending: notifications.isPending },
+      ]} />
       <div className="rounded-xl border bg-card p-4">
         <ChoiceSelect aria-label="Filter inbox by read status" value={status} onValueChange={(nextValue) => { setStatus(nextValue); setPage(1); }}>
           <ChoiceOption value="">All notifications</ChoiceOption><ChoiceOption value="unread">Unread</ChoiceOption><ChoiceOption value="read">Read</ChoiceOption>
@@ -236,14 +243,22 @@ export function ActivityRoute() {
       {activity.data && (
         <>
           {activity.data.data.length === 0 && <EmptyState title="No activity on this page." />}
-          <ul className="divide-y rounded-xl border bg-card empty:hidden">
-            {activity.data.data.map((item) => (
-              <li key={item.id} className="p-4">
-                <p className="font-medium">{item.description ?? item.action}</p>
-                <p className="text-sm text-muted-foreground">{item.actor_name} {item.created_at && new Date(item.created_at).toLocaleString()}</p>
-              </li>
-            ))}
-          </ul>
+          {activity.data.data.length > 0 && (
+            <div className="min-w-0 overflow-hidden rounded-xl border bg-card">
+              <Table aria-label="Activity results" className="min-w-[32rem]">
+                <TableHeader><TableRow><TableHead>Activity</TableHead><TableHead>Person</TableHead><TableHead>Date</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {activity.data.data.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">{item.description ?? item.action}</TableCell>
+                      <TableCell>{item.actor_name ?? '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap">{item.created_at ? <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time> : '—'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
           <Pagination currentPage={page} totalPages={activity.data.meta.last_page} onPageChange={setPage} />
         </>
       )}
