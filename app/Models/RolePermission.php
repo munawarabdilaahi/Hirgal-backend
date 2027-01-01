@@ -2,13 +2,27 @@
 
 namespace App\Models;
 
+use App\Events\ActivityAccessChanged;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 
-class RolePermission extends Model
+class RolePermission extends Pivot
 {
     use HasFactory;
+
+    public $incrementing = true;
+
+    protected static function booted(): void
+    {
+        $refresh = static function (self $link): void {
+            foreach (UserRole::query()->where('role_id', $link->role_id)->pluck('user_id') as $userId) {
+                ActivityAccessChanged::dispatch($userId);
+            }
+        };
+        static::created($refresh);
+        static::deleted($refresh);
+    }
 
     protected $table = 'role_permissions';
 

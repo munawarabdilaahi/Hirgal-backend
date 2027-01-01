@@ -158,6 +158,33 @@ class ActivityLogApiTest extends TestCase
         $this->getJson('/api/v1/activity-logs/my')->assertJsonPath('meta.total', 0);
     }
 
+    public function test_revoking_team_view_refreshes_activity_without_removing_membership(): void
+    {
+        $viewer = $this->userWithPermissions(['teams.view']);
+        $role = $viewer->roles()->sole();
+        $permission = $role->permissions()->sole();
+        $team = Team::factory()->for($this->admin, 'leader')->create();
+        TeamMember::factory()->for($team)->for($viewer)->create();
+        app(ActivityLogger::class)->record('team.created', $team, $this->admin, 'Team');
+        $timeline = function () use ($viewer): int {
+            return $this->actingAs($viewer->fresh(), 'sanctum')
+                ->getJson('/api/v1/activity-logs/my?action=team.created')->assertOk()->json('meta.total');
+        };
+        Event::fake([ActivityAccessChanged::class]);
+        $this->assertSame(1, $timeline());
+        $viewer->roles()->detach($role->id);
+        $this->assertSame(0, $timeline());
+        $viewer->roles()->sync([$role->id]);
+        $this->assertSame(1, $timeline());
+        $role->permissions()->detach($permission->id);
+        $this->assertSame(0, $timeline());
+        $this->assertTrue($team->teamMembers()->where('user_id', $viewer->id)->exists());
+        Event::assertDispatchedTimes(ActivityAccessChanged::class, 3);
+        foreach (Event::dispatched(ActivityAccessChanged::class) as [$event]) {
+            $this->assertSame('private-users.'.$viewer->id, $event->broadcastOn()->name);
+        }
+    }
+
     public function test_shared_activity_matches_private_channels_and_revokes_access(): void
     {
         Event::fake([ActivityChanged::class, ActivityAccessChanged::class]);
