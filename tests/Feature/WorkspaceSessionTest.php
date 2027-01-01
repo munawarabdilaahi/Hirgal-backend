@@ -247,8 +247,8 @@ class WorkspaceSessionTest extends TestCase
             'type' => 'App\\Notifications\\AppointmentNotification',
             'data' => ['title' => 'Other notification'],
         ]);
-        $activity = ActivityLog::factory()->create(['user_id' => $user->id]);
-        ActivityLog::factory()->create(['user_id' => $other->id]);
+        $activity = ActivityLog::factory()->create(['user_id' => $user->id, 'action' => 'account.test']);
+        ActivityLog::factory()->create(['user_id' => $other->id, 'action' => 'account.test']);
 
         $login = $this->post('/login', ['email' => $user->email, 'password' => 'password']);
         $cookie = $login->getCookie(config('session.cookie'));
