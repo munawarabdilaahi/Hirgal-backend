@@ -82,7 +82,7 @@ class TeamController extends Controller
     {
         Gate::authorize('update', $team);
 
-        $team = $this->teamService->updateTeam($team, $request->validated());
+        $team = $this->teamService->updateTeam($request->user(), $team, $request->validated());
         $team->load($this->leaderRelations());
 
         return ApiResponse::success(

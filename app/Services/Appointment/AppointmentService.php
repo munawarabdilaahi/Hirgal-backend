@@ -115,7 +115,12 @@ class AppointmentService
     public function update(User $actor, Appointment $appointment, array $data): array
     {
         abort_unless($this->policy->update($actor, $appointment), 404);
-        $result = $this->updateAction->execute($actor, $appointment, $data);
+        $result = DB::transaction(function () use ($actor, $appointment, $data): array {
+            $result = $this->updateAction->execute($actor, $appointment, $data);
+            $this->activityLogger->record('appointment.updated', $result['appointment'], $actor, 'Updated an appointment.');
+
+            return $result;
+        });
         $this->notifyAfterCommit($appointment->participants()->wherePivotNull('removed_at')->get(), $appointment, 'updated');
 
         return $result;
