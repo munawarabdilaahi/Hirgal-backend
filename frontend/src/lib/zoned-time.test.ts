@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { formatZonedTime, zonedTimestamp } from './zoned-time';
 
 it.each([
@@ -21,4 +21,13 @@ it.each([
 
 it('formats an instant with the offset of its zone', () => {
   expect(formatZonedTime('2026-12-30T11:30:00Z', 'Africa/Mogadishu')).toBe('2026-12-30T14:30:00+03:00');
+});
+
+it('writes UTC as Z when the runtime names it GMT+00:00', () => {
+  const { formatToParts } = Intl.DateTimeFormat.prototype;
+  const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts').mockImplementation(function (this: Intl.DateTimeFormat, date) {
+    return formatToParts.call(this, date).map((part) => part.value === 'GMT' ? { ...part, value: 'GMT+00:00' } : part);
+  });
+  expect(zonedTimestamp('2026-12-30', '14:30', 'UTC')).toBe('2026-12-30T14:30:00Z');
+  spy.mockRestore();
 });

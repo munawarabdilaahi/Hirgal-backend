@@ -12,7 +12,8 @@ export function formatZonedTime(value: string | number, timeZone: string): strin
     timeZoneName: 'longOffset',
   }).formatToParts(new Date(value));
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
-  const offset = get('timeZoneName')?.slice(3) || 'Z';
+  // Runtimes name the zero offset either "GMT" or "GMT+00:00".
+  const offset = get('timeZoneName')?.slice(3).replace('+00:00', '') || 'Z';
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}${offset}`;
 }
 
