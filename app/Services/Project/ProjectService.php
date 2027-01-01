@@ -47,10 +47,7 @@ class ProjectService
             ->withCount(['projectMembers as members_count']);
 
         if (! $actor->isSystemAdmin()) {
-            $query->where(function ($projectQuery) use ($actor): void {
-                $projectQuery->where('owner_id', $actor->id)
-                    ->orWhereHas('projectMembers', fn ($memberQuery) => $memberQuery->where('user_id', $actor->id));
-            });
+            $query->forParticipant($actor);
         }
 
         if (! empty($filters['search'])) {

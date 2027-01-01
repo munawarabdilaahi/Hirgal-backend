@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\ProjectPriority;
 use App\Enums\ProjectStatus;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -62,6 +64,16 @@ class Project extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /** @param Builder<Project> $query */
+    #[Scope]
+    protected function forParticipant(Builder $query, User $actor): void
+    {
+        $query->where(function (Builder $projects) use ($actor): void {
+            $projects->where('owner_id', $actor->id)
+                ->orWhereHas('projectMembers', fn (Builder $members) => $members->where('user_id', $actor->id));
+        });
     }
 
     public function members(): BelongsToMany

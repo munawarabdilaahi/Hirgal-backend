@@ -10,8 +10,8 @@ class ListMyActivityRequest extends FormRequest
     /**
      * Determine if the user is authorized to make this request.
      *
-     * Identity always comes from the authenticated session; ownership scoping
-     * is additionally enforced in SQL by ActivityLogService::ownTimeline().
+     * Identity comes from the authenticated session. The service scopes the
+     * timeline to personal events and permitted resource activity.
      */
     public function authorize(): bool
     {
