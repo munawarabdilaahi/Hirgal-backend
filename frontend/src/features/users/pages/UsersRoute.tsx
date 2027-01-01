@@ -3,7 +3,7 @@ import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
 import { SearchInput } from '@/components/ui/search-input';
 import { PageHeader } from '@/components/layout/primitives';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -100,17 +100,19 @@ function UserCreationActions({ canCreate, canInvite }: { canCreate: boolean; can
 
 export function UsersRoute() {
   const { user } = useAuth();
+  const { state } = useLocation() as { state: { search?: string } | null };
+  const search = state?.search ?? '';
 
   return hasPermission(user, 'users.view') ? (
     <AdministrativeUserList />
   ) : (
-    <CollaborativeDirectory />
+    <CollaborativeDirectory initialSearch={search} key={search} />
   );
 }
 
-function CollaborativeDirectory() {
+function CollaborativeDirectory({ initialSearch }: { initialSearch: string }) {
   const { user } = useAuth();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [department, setDepartment] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim());
   const debouncedDepartment = useDebouncedValue(department.trim());

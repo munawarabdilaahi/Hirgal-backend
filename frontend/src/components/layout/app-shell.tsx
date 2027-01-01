@@ -35,6 +35,7 @@ import { ThemeSwitcher } from '@/components/navigation/theme-switcher';
 import { NotificationBell } from '@/components/navigation/NotificationBell';
 import { UserMenu } from '@/components/navigation/user-menu';
 import { BrandLogo } from '@/components/common/BrandLogo';
+import { GlobalSearch } from '@/features/search/GlobalSearch';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasPermission } from '@/features/auth/permissions';
 import { hasAnyPermission } from '@/features/auth/permissions';
@@ -251,6 +252,7 @@ const SIDEBAR_MAX_WIDTH = 360;
 const SIDEBAR_RESIZE_STEP = 16;
 
 function AppShell({ breadcrumb, children, session, narrow = false }: AppShellProps) {
+  const { user } = useAuth();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [desktopNavigationOpen, setDesktopNavigationOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(256);
@@ -361,6 +363,7 @@ function AppShell({ breadcrumb, children, session, narrow = false }: AppShellPro
             <p className="truncate text-sm font-medium sm:hidden">{breadcrumb}</p>
           </div>
           <div className="flex items-center gap-2">
+            <GlobalSearch user={session?.user ?? user} />
             <ThemeSwitcher />
             <NotificationBell session={session} />
             <UserMenu session={session} />

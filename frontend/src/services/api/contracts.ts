@@ -280,6 +280,12 @@ export interface ApiTaskReport {
   totals: ApiTaskReportRow;
 }
 
+export interface ApiSearchResults {
+  tasks: { uuid: string; title: string; status: ApiTaskStatus; project: string | null }[];
+  projects: { uuid: string; name: string; status: string }[];
+  people: { id: number; name: string; job_title: string | null; avatar_url: string | null }[];
+}
+
 export interface ApiTaskProgress {
   done: number;
   open: number;
