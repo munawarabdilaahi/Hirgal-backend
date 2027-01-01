@@ -4,10 +4,8 @@ namespace App\Services\Audit;
 
 use App\Events\ActivityChanged;
 use App\Models\ActivityLog;
-use App\Models\Appointment;
 use App\Models\Project;
 use App\Models\Task;
-use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -48,11 +46,8 @@ class ActivityLogger
             ActivityChanged::dispatch($subject->id, null, 'projects.view');
         } elseif ($subject instanceof Task && in_array($action, ActivityLogService::TASK_ACTIONS, true)) {
             ActivityChanged::dispatch($subject->project_id, $subject->creator_id, 'tasks.view');
-        } elseif (
-            ($subject instanceof Team && in_array($action, ['team.created', 'team.updated', 'team.deleted'], true))
-            || ($subject instanceof Appointment && in_array($action, ['appointment.created', 'appointment.updated', 'appointment.deleted'], true))
-        ) {
-            ActivityChanged::dispatch(null, $actor?->id);
+        } elseif (in_array($action, SharedActivityScope::ACTIONS[$subject::class] ?? [], true)) {
+            ActivityChanged::dispatch(null, null, null, $subject::class, $subject->getKey());
         }
 
         return $log;

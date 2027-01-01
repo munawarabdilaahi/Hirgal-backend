@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ParticipantStatus;
+use App\Events\ActivityAccessChanged;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AppointmentParticipant extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::updated(static function (self $participant): void {
+            if ($participant->wasChanged('removed_at')) {
+                ActivityAccessChanged::dispatch($participant->user_id);
+            }
+        });
+    }
 
     protected $fillable = [
         'appointment_id',

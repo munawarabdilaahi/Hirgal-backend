@@ -9,6 +9,7 @@ use App\Actions\Appointments\RespondToAppointmentAction;
 use App\Actions\Appointments\UpdateAppointmentAction;
 use App\Enums\AppointmentStatus;
 use App\Enums\ParticipantStatus;
+use App\Events\ActivityAccessChanged;
 use App\Models\Appointment;
 use App\Models\AppointmentParticipant;
 use App\Models\Project;
@@ -169,6 +170,9 @@ class AppointmentService
             return [$record, $conflicts, $existing === null || $existing->removed_at !== null];
         });
         if ($shouldNotify) {
+            if ($record->wasRecentlyCreated) {
+                ActivityAccessChanged::dispatch($invitee->id);
+            }
             DB::afterCommit(fn () => Notification::send($invitee, new AppointmentNotification($appointment, 'invitation')));
         }
 
