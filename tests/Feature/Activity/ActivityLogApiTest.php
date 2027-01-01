@@ -3,12 +3,17 @@
 namespace Tests\Feature\Activity;
 
 use App\Enums\AccountStatus;
+use App\Enums\ProjectMemberRole;
 use App\Enums\UserRole;
 use App\Models\ActivityLog;
 use App\Models\Appointment;
 use App\Models\Permission;
+use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\Role;
+use App\Models\Task;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -90,8 +95,8 @@ class ActivityLogApiTest extends TestCase
 
     public function test_my_timeline_returns_only_own_records(): void
     {
-        ActivityLog::factory()->count(3)->create(['user_id' => $this->member->id]);
-        ActivityLog::factory()->count(2)->create();
+        ActivityLog::factory()->count(3)->create(['user_id' => $this->member->id, 'action' => 'account.test']);
+        ActivityLog::factory()->count(2)->create(['action' => 'account.test']);
 
         $response = $this->actingAs($this->member, 'sanctum')
             ->getJson('/api/v1/activity-logs/my')
@@ -103,6 +108,42 @@ class ActivityLogApiTest extends TestCase
         foreach ($response->json('data') as $entry) {
             $this->assertSame($this->member->id, $entry['user_id']);
         }
+    }
+
+    public function test_member_timeline_includes_only_lifecycle_events_with_current_resource_access(): void
+    {
+        $shared = Project::factory()->for($this->admin, 'owner')->create();
+        $private = Project::factory()->for($this->admin, 'owner')->create();
+        $membership = ProjectMember::factory()->for($shared)->for($this->member)->create([
+            'role' => ProjectMemberRole::Member,
+        ]);
+        $sharedTask = Task::factory()->for($shared)->create();
+        $privateTask = Task::factory()->for($private)->create();
+        $deletedTask = Task::factory()->for($shared)->create();
+        $deletedTask->delete();
+
+        $logger = app(ActivityLogger::class);
+        $projectEvent = $logger->record('project.created', $shared, $this->admin, 'Shared project');
+        $taskEvent = $logger->record('task.updated', $sharedTask, $this->admin, 'Shared task');
+        $logger->record('project.created', $private, $this->admin, 'Private project');
+        $logger->record('task.created', $privateTask, $this->member, 'Formerly accessible task');
+        $logger->record('task.deleted', $deletedTask, $this->admin, 'Deleted task');
+        $logger->record('project.private_event', $shared, $this->admin, 'Private audit event');
+
+        $this->actingAs($this->member, 'sanctum')
+            ->getJson('/api/v1/activity-logs/my?per_page=1')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('data.0.id', $taskEvent->id);
+
+        $this->getJson('/api/v1/activity-logs/my?per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $projectEvent->id);
+
+        $membership->delete();
+        $this->getJson('/api/v1/activity-logs/my')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 0);
     }
 
     public function test_system_admin_my_timeline_is_scoped_to_own_records(): void
@@ -124,6 +165,7 @@ class ActivityLogApiTest extends TestCase
     {
         ActivityLog::factory()->create([
             'user_id' => $this->member->id,
+            'action' => 'account.test',
             'ip_address' => '203.0.113.77',
             'user_agent' => 'SecretAgent/1.0',
         ]);
