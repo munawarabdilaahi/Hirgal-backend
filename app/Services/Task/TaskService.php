@@ -15,11 +15,13 @@ use App\Models\Task;
 use App\Models\TaskAssignment;
 use App\Models\User;
 use App\Policies\TaskPolicy;
+use App\Services\Audit\ActivityLogger;
 use App\Services\Project\ProjectService;
 use App\Services\Team\TeamService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 class TaskService
 {
@@ -47,6 +49,7 @@ class TaskService
         protected UnassignTaskAction $unassignTaskAction,
         protected ProjectService $projectService,
         protected TeamService $teamService,
+        private readonly ActivityLogger $activityLogger,
     ) {}
 
     /**
@@ -194,20 +197,35 @@ class TaskService
      */
     public function createTask(User $actor, ?Project $project, array $data): Task
     {
-        return $this->createTaskAction->execute($actor, $project, $data);
+        return DB::transaction(function () use ($actor, $project, $data): Task {
+            $record = $this->createTaskAction->execute($actor, $project, $data);
+            $this->activityLogger->record('task.created', $record, $actor, 'Created a task.');
+
+            return $record;
+        });
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    public function updateTask(Task $task, array $data, ?User $actor = null): Task
+    public function updateTask(Task $task, array $data, User $actor): Task
     {
-        return $this->updateTaskAction->execute($task, $data, $actor);
+        return DB::transaction(function () use ($task, $data, $actor): Task {
+            $record = $this->updateTaskAction->execute($task, $data, $actor);
+            $this->activityLogger->record('task.updated', $record, $actor, 'Updated a task.');
+
+            return $record;
+        });
     }
 
-    public function deleteTask(Task $task): Task
+    public function deleteTask(Task $task, User $actor): Task
     {
-        return $this->deleteTaskAction->execute($task);
+        return DB::transaction(function () use ($task, $actor): Task {
+            $record = $this->deleteTaskAction->execute($task);
+            $this->activityLogger->record('task.deleted', $record, $actor, 'Deleted a task.');
+
+            return $record;
+        });
     }
 
     /**

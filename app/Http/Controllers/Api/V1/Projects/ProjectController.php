@@ -80,7 +80,7 @@ class ProjectController extends Controller
     {
         Gate::authorize('update', $project);
 
-        $project = $this->projectService->updateProject($project, $request->validated());
+        $project = $this->projectService->updateProject($request->user(), $project, $request->validated());
         $project->loadCount('projectMembers as members_count');
 
         return ApiResponse::success(
@@ -134,7 +134,7 @@ class ProjectController extends Controller
 
         Gate::authorize('delete', $project);
 
-        $this->projectService->deleteProject($project);
+        $this->projectService->deleteProject($request->user(), $project);
 
         return ApiResponse::success(
             data: null,
