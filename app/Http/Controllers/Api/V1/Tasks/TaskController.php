@@ -103,7 +103,7 @@ class TaskController extends Controller
 
         Gate::authorize('delete', $task);
 
-        $this->taskService->deleteTask($task);
+        $this->taskService->deleteTask($task, $request->user());
 
         return ApiResponse::success(
             data: null,
