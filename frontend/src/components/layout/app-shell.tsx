@@ -162,7 +162,7 @@ function Sidebar({ onNavigate, session }: SidebarProps) {
 
           return (
           <section aria-label={group.label} key={group.label}>
-            <h2 className="mb-2 px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-sidebar-muted">
+            <h2 className="mb-2 px-2 text-xs font-semibold uppercase tracking-[0.12em] text-sidebar-muted" data-typography="secondary">
               {group.label}
             </h2>
             <ul className="space-y-1">

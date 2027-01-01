@@ -40,14 +40,16 @@
   --color-brand-white: var(--brand-white);
   --font-sans: var(--font-sans-token);
   --font-mono: var(--font-mono-token);
-  --text-display: 2.5rem;
+  --text-display: 1.5rem;
   --text-display--line-height: 1.1;
-  --text-page-title: 1.875rem;
+  --text-page-title: 1.5rem;
   --text-page-title--line-height: 1.2;
-  --text-section-title: 1.25rem;
+  --text-section-title: 1.125rem;
   --text-section-title--line-height: 1.35;
-  --text-card-title: 1rem;
-  --text-card-title--line-height: 1.5;
+  --text-card-title: 1.125rem;
+  --text-card-title--line-height: 1.35;
+  --text-base: .875rem;
+  --text-base--line-height: 1.5;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -152,7 +154,7 @@
   }
 
   body {
-    @apply m-0 min-h-svh bg-background font-sans text-foreground antialiased;
+    @apply m-0 min-h-svh bg-background font-sans text-sm text-foreground antialiased;
   }
 
   button,
@@ -171,6 +173,22 @@
   [role="switch"]:focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
+}
+
+:where(h1) {
+  font-size: var(--text-page-title);
+}
+
+:where(h2, h3, h4, h5, h6) {
+  font-size: var(--text-section-title);
+}
+
+:where(label, legend, small, caption, th, p.text-muted-foreground, [data-typography="secondary"]) {
+  font-size: var(--text-xs);
+}
+
+:where(nav a, nav button, [role="menuitem"], [role="tab"]) {
+  font-size: var(--text-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

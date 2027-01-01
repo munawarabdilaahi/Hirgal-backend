@@ -116,7 +116,7 @@ export function Dashboard({ user, frontendUrl = '' }: { user: ApiUser; frontendU
           {metrics.map(({ title, description, value, pending, icon: Icon, color }) => (
             <div className="min-w-0 rounded-xl border bg-card p-4" key={title}>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm text-muted-foreground">{title}</h2>
+                <h2 className="text-xs text-muted-foreground" data-typography="secondary">{title}</h2>
                 <Icon aria-hidden="true" className={`size-4 shrink-0 ${color}`} />
               </div>
               <div className="mt-2 flex h-8 items-center">
