@@ -17,8 +17,10 @@ use App\Models\Team;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Policies\TeamPolicy;
+use App\Services\Audit\ActivityLogger;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class TeamService
 {
@@ -31,6 +33,7 @@ class TeamService
         protected RemoveTeamMemberAction $removeTeamMemberAction,
         protected AllocateTeamToProjectAction $allocateTeamToProjectAction,
         protected DeallocateTeamFromProjectAction $deallocateTeamFromProjectAction,
+        private readonly ActivityLogger $activityLogger,
     ) {}
 
     /**
@@ -121,7 +124,12 @@ class TeamService
      */
     public function createTeam(User $actor, array $data): Team
     {
-        return $this->createTeamAction->execute($actor, $data);
+        return DB::transaction(function () use ($actor, $data): Team {
+            $team = $this->createTeamAction->execute($actor, $data);
+            $this->activityLogger->record('team.created', $team, $actor, 'Created a team.');
+
+            return $team;
+        });
     }
 
     /**
@@ -132,9 +140,14 @@ class TeamService
         return $this->updateTeamAction->execute($team, $data);
     }
 
-    public function deleteTeam(Team $team): Team
+    public function deleteTeam(User $actor, Team $team): Team
     {
-        return $this->deleteTeamAction->execute($team);
+        return DB::transaction(function () use ($actor, $team): Team {
+            $deleted = $this->deleteTeamAction->execute($team);
+            $this->activityLogger->record('team.deleted', $deleted, $actor, 'Deleted a team.');
+
+            return $deleted;
+        });
     }
 
     /**

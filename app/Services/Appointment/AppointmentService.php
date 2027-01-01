@@ -98,7 +98,12 @@ class AppointmentService
             $team = Team::query()->where('uuid', $data['team_uuid'])->firstOrFail();
             abort_unless($this->policy->canCreateInTeam($actor, $team->id), 404);
         }
-        $result = $this->createAction->execute($actor, $data);
+        $result = DB::transaction(function () use ($actor, $data): array {
+            $result = $this->createAction->execute($actor, $data);
+            $this->activityLogger->record('appointment.created', $result['appointment'], $actor, 'Created an appointment.');
+
+            return $result;
+        });
         $this->notifyAfterCommit($result['appointment']->participants()->wherePivotNull('removed_at')->get(), $result['appointment'], 'invitation');
 
         return $result;
@@ -178,6 +183,7 @@ class AppointmentService
             $appointment = Appointment::query()->whereKey($appointment->id)->lockForUpdate()->firstOrFail();
             abort_unless($this->policy->delete($actor, $appointment), 404);
             $appointment->delete();
+            $this->activityLogger->record('appointment.deleted', $appointment, $actor, 'Deleted an appointment.');
         });
     }
 

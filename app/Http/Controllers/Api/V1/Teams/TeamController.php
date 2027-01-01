@@ -100,7 +100,7 @@ class TeamController extends Controller
 
         Gate::authorize('delete', $team);
 
-        $this->teamService->deleteTeam($team);
+        $this->teamService->deleteTeam($request->user(), $team);
 
         return ApiResponse::success(
             data: null,
