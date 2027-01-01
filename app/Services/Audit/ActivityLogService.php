@@ -5,6 +5,7 @@ namespace App\Services\Audit;
 use App\Models\ActivityLog;
 use App\Models\Project;
 use App\Models\Task;
+use App\Models\Team;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,7 +49,22 @@ class ActivityLogService
             $query->where(function (Builder $visible) use ($user): void {
                 $visible->where(fn (Builder $personal) => $personal
                     ->where('user_id', $user->id)
-                    ->whereNotIn('action', [...self::PROJECT_ACTIONS, ...self::TASK_ACTIONS]));
+                    ->whereNotIn('action', [...self::PROJECT_ACTIONS, ...self::TASK_ACTIONS, ...array_merge(...array_values(SharedActivityScope::ACTIONS))]));
+
+                foreach (SharedActivityScope::ACTIONS as $type => $actions) {
+                    if (! $user->hasPermission(SharedActivityScope::PERMISSIONS[$type])) {
+                        continue;
+                    }
+                    $deleted = $type === Team::class ? 'team.deleted' : 'appointment.deleted';
+                    $visible->orWhere(fn (Builder $logs) => $logs
+                        ->where('subject_type', $type)
+                        ->whereIn('action', $actions)
+                        ->whereIn('subject_id', SharedActivityScope::resources($type, $user->id)
+                            ->where(fn (Builder $resource) => $resource->whereNull('deleted_at')
+                                ->orWhere('activity_logs.action', $deleted)
+                                ->orWhere('activity_logs.user_id', $user->id))
+                            ->select('id')));
+                }
 
                 if ($user->hasPermission('projects.view')) {
                     $visible->orWhere(fn (Builder $logs) => $logs

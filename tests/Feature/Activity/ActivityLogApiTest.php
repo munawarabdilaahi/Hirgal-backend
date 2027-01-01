@@ -14,6 +14,8 @@ use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\Role;
 use App\Models\Task;
+use App\Models\Team;
+use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
 use Database\Seeders\PermissionSeeder;
@@ -154,6 +156,61 @@ class ActivityLogApiTest extends TestCase
         $membership->delete();
         $this->assertSame(['private-users.'.$this->admin->id], array_column($event->broadcastOn(), 'name'));
         $this->getJson('/api/v1/activity-logs/my')->assertJsonPath('meta.total', 0);
+    }
+
+    public function test_shared_activity_matches_private_channels_and_revokes_access(): void
+    {
+        Event::fake([ActivityChanged::class, ActivityAccessChanged::class]);
+        $viewer = $this->userWithPermissions(['teams.view', 'appointments.view']);
+        $this->userWithPermissions(['teams.view', 'appointments.view']);
+        $team = Team::factory()->create(['leader_id' => $this->admin->id]);
+        $member = TeamMember::factory()->for($team)->for($viewer)->create();
+        $meeting = Appointment::factory()->for($this->admin, 'organizer')->create();
+        $participant = $meeting->participantRecords()->create(['user_id' => $viewer->id, 'status' => 'pending']);
+        $logger = app(ActivityLogger::class);
+        $this->actingAs($viewer, 'sanctum');
+        foreach (['created', 'updated', 'deleted'] as $action) {
+            if ($action === 'deleted') {
+                $team->delete();
+                $meeting->delete();
+            }
+            $logger->record('team.'.$action, $team, $this->admin, 'Team');
+            $logger->record('appointment.'.$action, $meeting, $this->admin, 'Meeting');
+            $this->getJson('/api/v1/activity-logs/my')->assertOk()
+                ->assertJsonPath('data.0.action', 'appointment.'.$action)
+                ->assertJsonPath('data.1.action', 'team.'.$action);
+        }
+        Event::assertDispatchedTimes(ActivityChanged::class, 6);
+        foreach (Event::dispatched(ActivityChanged::class) as [$event]) {
+            $this->assertEqualsCanonicalizing(['private-users.'.$viewer->id, 'private-users.'.$this->admin->id], array_column($event->broadcastOn(), 'name'));
+        }
+        $member->delete();
+        $participant->update(['removed_at' => now()]);
+        $this->getJson('/api/v1/activity-logs/my')->assertJsonPath('meta.total', 0);
+        foreach (Event::dispatched(ActivityChanged::class) as [$event]) {
+            $this->assertSame(['private-users.'.$this->admin->id], array_column($event->broadcastOn(), 'name'));
+        }
+    }
+
+    public function test_allocated_project_grants_team_but_not_team_only_meeting_access(): void
+    {
+        Event::fake([ActivityChanged::class]);
+        $viewer = $this->userWithPermissions(['teams.view', 'appointments.view']);
+        $project = Project::factory()->for($viewer, 'owner')->create();
+        $team = Team::factory()->create(['leader_id' => $this->admin->id]);
+        $team->projects()->attach($project->id);
+        $private = Appointment::factory()->for($team)->create();
+        $shared = Appointment::factory()->for($project)->create();
+        $logger = app(ActivityLogger::class);
+        $logger->record('team.created', $team, $this->admin, 'Team');
+        $logger->record('appointment.created', $private, $this->admin, 'Private');
+        $logger->record('appointment.created', $shared, $this->admin, 'Shared');
+        $this->actingAs($viewer, 'sanctum')->getJson('/api/v1/activity-logs/my')
+            ->assertOk()->assertJsonPath('meta.total', 2)->assertJsonPath('data.0.description', 'Shared')
+            ->assertJsonPath('data.1.description', 'Team');
+        foreach (Event::dispatched(ActivityChanged::class) as $index => [$event]) {
+            $this->assertSame($index !== 1, in_array('private-users.'.$viewer->id, array_column($event->broadcastOn(), 'name'), true));
+        }
     }
 
     public function test_member_timeline_includes_only_lifecycle_events_with_current_resource_access(): void

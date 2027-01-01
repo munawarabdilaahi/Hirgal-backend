@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TeamMemberRole;
+use App\Events\ActivityAccessChanged;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,6 +11,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class TeamMember extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        $refresh = static function (self $member): void {
+            ActivityAccessChanged::dispatch($member->user_id);
+        };
+        static::created($refresh);
+        static::deleted($refresh);
+    }
 
     protected $fillable = [
         'team_id',
