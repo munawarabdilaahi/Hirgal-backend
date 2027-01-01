@@ -11,7 +11,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { Archive, FolderKanban, Plus, Trash2 } from 'lucide-react';
+import { Archive, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,7 +20,6 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Input } from '@/components/ui/input';
 import { Pagination } from '@/components/ui/pagination';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/features/auth/auth-hooks';
 import { hasGlobalRole, hasPermission } from '@/features/auth/permissions';
@@ -28,8 +27,10 @@ import { useDebouncedValue } from '@/features/users/use-debounced-value';
 import { DirectoryUserPicker } from '@/features/users/DirectoryUserPicker';
 import { teamKeys } from '@/features/teams/team-queries';
 import { ProjectTeamAllocationPicker } from './ProjectTeamAllocationPicker';
+import { ProjectListOverview, ProjectTaskOverview } from './ProjectOverview';
+import { ProjectsTable } from './ProjectsTable';
 import { projectKeys, useProject, useProjectAction, useProjectMembers, useProjectTeams, useProjects, useSaveProject } from './project-queries';
-import type { ApiDirectoryUser, ApiProject, ApiTeam, ProjectStatus, SaveProjectRequest } from '@/services/api/contracts';
+import type { ApiDirectoryUser, ApiTeam, ProjectStatus, SaveProjectRequest } from '@/services/api/contracts';
 import { projectApi } from '@/services/api/projectApi';
 
 const formSchema = z.object({
@@ -64,17 +65,19 @@ export function ProjectsRoute() {
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
   const [page, setPage] = useState(1);
-  const [sort, setSort] = useState<'default' | 'name' | 'due_date'>('default');
+  const [sort, setSort] = useState<'default' | 'name' | 'due_date' | 'oldest'>('default');
   const debouncedSearch = useDebouncedValue(search.trim());
   const searchIsSettled = search.trim() === debouncedSearch;
-  const query = useProjects({ page, per_page: 12, ...(sort === 'default' ? {} : { sort_by: sort, sort_direction: 'asc' }), ...(debouncedSearch ? { search: debouncedSearch } : {}), ...(status ? { status: status as ProjectStatus } : {}), ...(priority ? { priority: priority as 'urgent' | 'high' | 'medium' | 'low' } : {}) }, searchIsSettled);
+  const query = useProjects({ page, per_page: 12, ...(sort === 'default' ? {} : { sort_by: sort === 'oldest' ? 'created_at' : sort, sort_direction: 'asc' }), ...(debouncedSearch ? { search: debouncedSearch } : {}), ...(status ? { status: status as ProjectStatus } : {}), ...(priority ? { priority: priority as 'urgent' | 'high' | 'medium' | 'low' } : {}) }, searchIsSettled);
   const projects = query.data?.data ?? [];
+  const meta = query.data?.meta;
   return (
     <section aria-labelledby="projects-title" className="space-y-6">
       <PageHeader>
         <div className="space-y-2"><p className="text-sm font-medium text-primary">Workspaces</p><h1 className="text-2xl font-semibold tracking-tight" id="projects-title">Projects</h1><p className="max-w-2xl text-sm leading-6 text-muted-foreground">Browse projects you own or have joined.</p></div>
         {hasPermission(user, 'projects.create') ? <Button asChild><Link to="?editor=create"><Plus aria-hidden="true" className="size-4" />New project</Link></Button> : null}
       </PageHeader>
+      {hasPermission(user, 'projects.view') ? <ProjectListOverview /> : null}
       <Card className="@container">
         <CardContent className="grid gap-3 pt-6 @min-[25rem]:grid-cols-2 @min-[48rem]:grid-cols-[minmax(0,1fr)_repeat(3,minmax(0,10rem))]">
           <label className="relative min-w-0 @min-[25rem]:col-span-2 @min-[48rem]:col-span-1">
@@ -95,20 +98,30 @@ export function ProjectsRoute() {
               {(['urgent', 'high', 'medium', 'low'] as const).map((value) => <ChoiceOption key={value} value={value}>{value.charAt(0).toUpperCase() + value.slice(1)}</ChoiceOption>)}
             </ChoiceSelect>
           </label>
-          <ChoiceSelect aria-label="Sort projects" value={sort} onValueChange={(nextValue) => { setSort(nextValue as typeof sort); setPage(1); }}>
-            <ChoiceOption value="default">Newest first</ChoiceOption><ChoiceOption value="name">Name A–Z</ChoiceOption><ChoiceOption value="due_date">Due date</ChoiceOption>
+          <ChoiceSelect aria-label="Sort projects" className="w-full" value={sort} onValueChange={(nextValue) => { setSort(nextValue as typeof sort); setPage(1); }}>
+            <ChoiceOption value="default">Newest first</ChoiceOption><ChoiceOption value="oldest">Oldest first</ChoiceOption><ChoiceOption value="name">Name A–Z</ChoiceOption><ChoiceOption value="due_date">Due date</ChoiceOption>
           </ChoiceSelect>
         </CardContent>
       </Card>
-      {query.isPending ? <LoadingState label="Loading projects" layout="cards" /> : query.isError ? <ErrorState description={errorMessage(query.error)} onRetry={() => void query.refetch()} title="Projects could not be loaded" /> : projects.length === 0 ? <EmptyState description="Projects you can access will appear here. Try a different search or create a project if you have permission." title="No projects found" /> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{projects.map((project) => <ProjectCard key={project.uuid} project={project} />)}</div>}
-      {query.data?.meta ? <Pagination currentPage={query.data.meta.current_page} onPageChange={setPage} totalPages={query.data.meta.last_page} /> : null}
+      {query.isPending ? <LoadingState label="Loading projects" rows={5} /> : query.isError ? (
+        <ErrorState description={errorMessage(query.error)} onRetry={() => void query.refetch()} title="Projects could not be loaded" />
+      ) : projects.length === 0 ? (
+        <EmptyState description="Projects you can access will appear here. Try a different search or create a project if you have permission." title="No projects found" />
+      ) : (
+        <Card className="min-w-0 overflow-hidden">
+          <p className="border-b px-4 py-2 text-muted-foreground lg:hidden">Scroll sideways to see all columns.</p>
+          <ProjectsTable projects={projects} user={user} />
+          {meta ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3">
+              <p className="text-muted-foreground">Showing {(meta.current_page - 1) * meta.per_page + 1}–{(meta.current_page - 1) * meta.per_page + projects.length} of {meta.total} projects</p>
+              {meta.last_page > 1 ? <Pagination currentPage={meta.current_page} onPageChange={setPage} totalPages={meta.last_page} /> : null}
+            </div>
+          ) : null}
+        </Card>
+      )}
     {searchParams.get('editor') === 'create' && <ProjectFormDialog onClose={closeEditor} />}
     </section>
   );
-}
-
-function ProjectCard({ project }: { project: ApiProject }) {
-  return <Card className="transition-shadow hover:shadow-md"><CardHeader className="gap-3"><div className="flex items-start justify-between gap-3"><FolderKanban aria-hidden="true" className="size-5 text-primary" /><StatusBadge label={statusLabel(project.status)} status={project.status === 'completed' ? 'complete' : project.status === 'active' ? 'active' : project.status === 'paused' || project.status === 'archived' ? 'blocked' : 'planned'} /></div><CardTitle><Link className="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" to={`/projects/${project.uuid}`}>{project.name}</Link></CardTitle><CardDescription>{project.description || 'No description provided.'}</CardDescription></CardHeader><CardContent className="space-y-3 text-sm"><div className="flex justify-between gap-3 text-muted-foreground"><span>{project.owner?.name ? `Owner: ${project.owner.name}` : 'Owner not listed'}</span><span>{project.members_count ?? 0} members</span></div><div className="flex justify-between gap-3 text-xs text-muted-foreground"><span>Priority: {project.priority}</span><span>{project.due_date ? `Due ${project.due_date}` : 'No due date'}</span></div></CardContent></Card>;
 }
 
 export function ProjectDetailsRoute() {
@@ -199,6 +212,7 @@ export function ProjectDetailsRoute() {
   return <section aria-labelledby="project-detail-title" className="space-y-6">
     <PageHeader className="items-start"><div className="space-y-2"><Link className="text-sm text-primary hover:underline" to="/projects">Projects</Link><h1 className="text-2xl font-semibold tracking-tight" id="project-detail-title">{project.name}</h1><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{project.description || 'No description provided.'}</p></div><div className="flex flex-wrap gap-2">{canEdit ? <Button asChild variant="outline"><Link to="?editor=edit">Edit project</Link></Button> : null}{canArchive ? <Button onClick={() => setConfirmAction('archive')} variant="outline"><Archive aria-hidden="true" className="size-4" />Archive</Button> : null}{canDelete ? <Button onClick={() => setConfirmAction('remove')} variant="destructive"><Trash2 aria-hidden="true" className="size-4" />Delete</Button> : null}</div></PageHeader>
     {(action.isError || remove.isError) ? <p className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{errorMessage(action.error ?? remove.error)}</p> : null}
+    {user && hasPermission(user, 'tasks.view') ? <ProjectTaskOverview key={projectUuid} projectUuid={projectUuid} user={user} /> : null}
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]"><Card><CardHeader><CardTitle>Project overview</CardTitle><CardDescription>Details returned by the project service.</CardDescription></CardHeader><CardContent className="grid gap-5 sm:grid-cols-2"><Detail label="Status" value={statusLabel(project.status)} /><Detail label="Priority" value={project.priority} /><Detail label="Owner" value={project.owner?.name ?? 'Not listed'} /><Detail label="Members" value={membersQuery.data?.meta.total ?? project.members_count ?? 'Not available'} /><Detail label="Start date" value={project.start_date ?? 'Not set'} /><Detail label="Due date" value={project.due_date ?? 'Not set'} /></CardContent></Card><Card><CardHeader><CardTitle>Project teams</CardTitle><CardDescription>Teams allocated to this workspace.</CardDescription></CardHeader><CardContent className="space-y-3">{!hasPermission(user, 'teams.view') ? <p className="text-sm text-muted-foreground">Your account cannot view allocated team details.</p> : teamsQuery.isPending ? <LoadingState label="Loading project teams" /> : teamsQuery.isError ? <p className="text-sm text-muted-foreground">{errorMessage(teamsQuery.error)}</p> : teamsQuery.data?.data.length ? teamsQuery.data.data.map((team) => <div className="flex items-center justify-between gap-2 rounded-md border p-3 text-sm" key={team.uuid}><Link className="min-w-0 hover:text-primary" to={`/teams/${team.uuid}`}><span className="block truncate font-medium">{team.name}</span><span className="mt-1 block text-muted-foreground">{team.leader?.name ?? 'No team lead listed'}</span></Link>{canAllocateTeams ? <ConfirmRemoveButton disabled={teamMutation.isPending} title={`Remove ${team.name} from this project?`} onRemove={() => teamMutation.mutateAsync({ teamUuid: team.uuid, remove: true })} /> : null}</div>) : <p className="text-sm text-muted-foreground">No teams are allocated to this project.</p>}{canAllocateTeams ? <><Button variant="outline" onClick={() => { teamMutation.reset(); selectCandidateTeam(null); setAllocationOpen(true); }}>Add team</Button>{allocationOpen && <FormDialog title="Allocate team" description="Choose a team to allocate to this project." pending={teamMutation.isPending} onClose={() => setAllocationOpen(false)}><form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (candidateTeam) teamMutation.mutate({ teamUuid: candidateTeam.uuid }, { onSuccess: () => { selectCandidateTeam(null); setAllocationOpen(false); } }); }}><ProjectTeamAllocationPicker allocatedTeamUuids={(teamsQuery.data?.data ?? []).map((team) => team.uuid)} enabled={canAllocateTeams} onSelect={selectCandidateTeam} selectedTeam={candidateTeam} />{teamMutation.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(teamMutation.error)}</p>}<FormDialogActions pending={teamMutation.isPending} submitDisabled={!candidateTeam} submitLabel="Allocate team" /></form></FormDialog>}</> : null}{teamMutation.isError ? <p className="text-sm text-destructive" role="alert">{errorMessage(teamMutation.error)}</p> : null}</CardContent></Card></div>
     <Card><CardHeader><CardTitle>Project members</CardTitle><CardDescription>Contextual project roles, separate from global account roles.</CardDescription></CardHeader><CardContent>{membersQuery.isPending ? <LoadingState label="Loading project members" /> : membersQuery.isError ? <ErrorState description={errorMessage(membersQuery.error)} onRetry={() => void membersQuery.refetch()} title="Members could not be loaded" /> : <><ul className="divide-y">{membersQuery.data?.data.map((member) => {
       const isProjectOwner = member.user.id === project.owner?.id;

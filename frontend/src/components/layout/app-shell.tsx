@@ -1,3 +1,4 @@
+import './overview-motion.css';
 import { Container } from '@/components/layout/primitives';
 import {
   Activity,
@@ -361,7 +362,7 @@ function AppShell({ breadcrumb, children, session, wide = false }: AppShellProps
             <UserMenu session={session} />
           </div>
         </header>
-        <main className="px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main className="workspace-surfaces px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <Container size={wide ? 'wide' : 'default'} className={cn('px-0 sm:px-0 lg:px-0', !wide && 'max-w-[69rem]')}>{children}</Container>
         </main>
       </div>

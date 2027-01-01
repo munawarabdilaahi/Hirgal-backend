@@ -1,0 +1,63 @@
+.dashboard-metric {
+  --metric-accent: var(--primary);
+  background: linear-gradient(145deg, color-mix(in oklab, var(--metric-accent) 14%, var(--card)), var(--card) 82%);
+}
+
+.dashboard-metric:nth-child(2) { --metric-accent: var(--info); }
+.dashboard-metric:nth-child(3) { --metric-accent: var(--warning); }
+.dashboard-metric:nth-child(4) { --metric-accent: var(--success); }
+
+.dashboard-chart-grid {
+  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 25%);
+}
+
+.workspace-surfaces [data-workspace-card]:not(.dashboard-metric) {
+  box-shadow: var(--shadow-card);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-surfaces [data-workspace-heading],
+  .workspace-surfaces [data-workspace-card]:not(.dashboard-enter) {
+    animation: dashboard-enter 280ms cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+
+  .dashboard-data-tooltip {
+    animation: dashboard-tooltip-enter 160ms ease-out backwards;
+  }
+
+  .dashboard-status-button {
+    transition: background-color 160ms ease-out, opacity 160ms ease-out;
+  }
+
+  @keyframes dashboard-tooltip-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .dashboard-enter {
+    animation: dashboard-enter 380ms cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+
+  .dashboard-chart-plot {
+    animation: dashboard-chart-reveal 650ms cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+
+  .dashboard-donut {
+    animation: dashboard-donut-enter 500ms cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+
+  @keyframes dashboard-enter {
+    from { opacity: .55; translate: 0 8px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+
+  @keyframes dashboard-chart-reveal {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0); }
+  }
+
+  @keyframes dashboard-donut-enter {
+    from { opacity: .5; scale: .9; }
+    to { opacity: 1; scale: 1; }
+  }
+}

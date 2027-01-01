@@ -1,3 +1,6 @@
+import { statuses } from './task-status';
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
+import { TaskWorkload } from '@/components/layout/TaskWorkload';
 import { SearchInput } from '@/components/ui/search-input';
 import { DateField } from '@/components/ui/date-field';
 import { ActionConfirmation } from '@/components/ui/action-confirmation';
@@ -34,14 +37,7 @@ import { TaskAssignmentsDialog } from './TaskAssignmentsDialog';
 import { TaskDiscussion } from './TaskDiscussion';
 import { FormattedTaskDescription, TaskDescriptionEditor } from './TaskDescriptionEditor';
 
-export const statuses = {
-  backlog: 'Backlog',
-  todo: 'To do',
-  in_progress: 'In progress',
-  in_review: 'In review',
-  done: 'Done',
-  cancelled: 'Cancelled',
-};
+export { statuses } from './task-status';
 
 type TaskStatus = keyof typeof statuses;
 
@@ -280,6 +276,17 @@ function TasksView({ user, assignedToMe = false, closeCreateDialog }: { user: Ap
           )}
         </div>
       </PageHeader>
+      {tasks.data ? (
+        <>
+          <OverviewMetrics label="Task overview" metrics={[
+            { title: 'Matching tasks', description: 'Across all result pages', icon: List, color: 'text-primary', value: tasks.data.meta.total },
+            { title: 'In progress', description: 'On this page', icon: Columns3, color: 'text-info', value: tasks.data.data.filter((task) => task.status === 'in_progress').length },
+            { title: 'In review', description: 'On this page', icon: Eye, color: 'text-warning', value: tasks.data.data.filter((task) => task.status === 'in_review').length },
+            { title: 'Completed', description: 'On this page', icon: CheckCircle2, color: 'text-success', value: tasks.data.data.filter((task) => task.status === 'done').length },
+          ]} />
+          {tasks.data.data.length > 0 ? <TaskWorkload visiblePage tasks={tasks.data.data} today={new Intl.DateTimeFormat('sv-SE', { timeZone: user?.timezone || undefined, dateStyle: 'short' }).format(new Date())} /> : null}
+        </>
+      ) : null}
       {createTaskForm}
       {!assignedToMe && canViewTasks && <TaskSummary pending={tasks.isPending} schedule={schedule} />}
       {!assignedToMe && canViewTasks ? (

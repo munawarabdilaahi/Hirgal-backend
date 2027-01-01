@@ -1,3 +1,4 @@
+import { OverviewMetrics } from '@/components/layout/OverviewMetrics';
 import { SearchInput } from '@/components/ui/search-input';
 import { Check, ChevronLeft, ChevronRight, Minus, Plus, SkipForward, X } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -99,6 +100,12 @@ export function HabitsRoute() {
         </div>
         <Button asChild><Link to="?editor=create"><Plus aria-hidden="true" className="size-4" />New habit</Link></Button>
       </PageHeader>
+      {query.data ? <OverviewMetrics label="Habit overview" metrics={[
+        { title: 'Matching habits', description: 'Across all result pages', icon: Check, color: 'text-primary', value: query.data.meta.total },
+        { title: 'Habits with a streak', description: 'On this page', icon: ChevronRight, color: 'text-info', value: habits.filter((habit) => (habit.stats?.current_streak ?? 0) > 0).length },
+        { title: 'Completed check-ins', description: 'This week, on this page', icon: Check, color: 'text-success', value: habits.reduce((total, habit) => total + (habit.week?.filter((day) => day.log?.status === 'completed').length ?? 0), 0) },
+      ]} /> : null}
+
 
       <Tabs className="space-y-6" value={archived ? 'archived' : 'active'} onValueChange={(value) => { setArchived(value === 'archived'); setPage(1); }}>
         <div className="flex flex-wrap items-center justify-between gap-3">
