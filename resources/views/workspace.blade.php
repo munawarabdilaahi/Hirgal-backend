@@ -17,6 +17,7 @@
     <link rel="icon" type="image/png" sizes="48x48" href="{{ Vite::asset('frontend/src/assets/brand/hirgal-favicon-48.png') }}">
     <link rel="apple-touch-icon" sizes="180x180" href="{{ Vite::asset('frontend/src/assets/brand/hirgal-apple-touch-icon.png') }}">
     <title>Hirgal | Workspace</title>
+    @fonts
     @viteReactRefresh
     @vite('frontend/src/inertia.tsx')
     @inertiaHead

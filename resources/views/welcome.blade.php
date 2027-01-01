@@ -188,6 +188,18 @@
         .footer-links { flex-wrap: wrap; }
     </style>
     @include('settings.plan-styles')
+    @if (file_exists(public_path('build/fonts-manifest.json')) || file_exists(public_path('hot')))
+        @fonts
+    @endif
+    <style>
+        body, .nav-links, .mobile-menu, .footer-links, .hero-copy, .faq-list summary,
+        .feature p, .content-card p, .security-item, .faq-list details p,
+        .hirgal-plans .plan-action { font-size: 14px; }
+        h1 { font-size: 24px; }
+        .section-intro h2, .security-copy h2, .closing h2, .feature h3, .content-card h3,
+        .hirgal-plans .plan-heading { font-size: 18px; }
+        .section-intro p, .security-copy p, .closing p, .footer, .hirgal-plans .plan-price { font-size: 12px; }
+    </style>
 </head>
 <body>
 <div class="page">

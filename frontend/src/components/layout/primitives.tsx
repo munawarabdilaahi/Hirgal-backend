@@ -39,7 +39,7 @@ function PageHeader({ actions, children, className, description, eyebrow, title,
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-page-title font-semibold tracking-tight">{title}</h1>
         {description ? (
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             {description}
