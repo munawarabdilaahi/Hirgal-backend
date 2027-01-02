@@ -161,6 +161,24 @@ class ProjectWorkspaceTest extends TestCase
         $this->assertModelMissing($attachment);
     }
 
+    public function test_upload_retries_reuse_only_identical_recent_files_on_the_same_task(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $url = "/api/v1/tasks/{$this->task()->uuid}/attachments";
+        $upload = fn (string $body) => $this->postJson($url, [
+            'file' => UploadedFile::fake()->createWithContent('report.txt', $body),
+        ])->assertCreated()->json('data.id');
+
+        $first = $upload('one');
+        $this->travel(11)->seconds();
+        $this->assertSame($first, $upload('one'));
+        $this->assertDatabaseCount('task_attachments', 1);
+        $this->assertCount(1, Storage::disk('local')->allFiles());
+        $this->assertNotSame($first, $upload('two'));
+        $this->travel(61)->seconds();
+        $this->assertNotSame($first, $upload('one'));
+    }
+
     public function test_files_over_ten_megabytes_or_of_unsafe_types_are_rejected(): void
     {
         $url = "/api/v1/tasks/{$this->task()->uuid}/attachments";

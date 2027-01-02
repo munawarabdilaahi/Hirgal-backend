@@ -46,11 +46,32 @@ class TaskAttachmentService
 
     public function store(User $actor, Task $task, UploadedFile $file): TaskAttachment
     {
-        $path = $file->store("task-attachments/{$task->uuid}", self::DISK);
-        abort_if($path === false, 500, 'Could not store this file.');
+        $path = null;
 
         try {
-            return DB::transaction(function () use ($actor, $task, $file, $path): TaskAttachment {
+            return DB::transaction(function () use ($actor, $task, $file, &$path): TaskAttachment {
+                Task::query()->whereKey($task->id)->lockForUpdate()->firstOrFail();
+                $recent = $task->attachments()
+                    ->where('user_id', $actor->id)
+                    ->where('file_name', $file->getClientOriginalName())
+                    ->where('file_size', $file->getSize())
+                    ->where('created_at', '>=', now()->subMinute())
+                    ->latest('id')->get();
+
+                $digest = null;
+                foreach ($recent as $existing) {
+                    $stored = Storage::disk(self::DISK)->path($existing->file_path);
+                    if ($existing->file_name !== $file->getClientOriginalName() || ! is_file($stored)) {
+                        continue;
+                    }
+                    $digest ??= hash_file('sha256', $file->getPathname());
+                    if ($digest !== false && $digest === hash_file('sha256', $stored)) {
+                        return $existing;
+                    }
+                }
+
+                $path = $file->store("task-attachments/{$task->uuid}", self::DISK);
+                abort_if($path === false, 500, 'Could not store this file.');
                 $attachment = $task->attachments()->create([
                     'user_id' => $actor->id,
                     'file_name' => $file->getClientOriginalName(),
@@ -63,7 +84,9 @@ class TaskAttachmentService
                 return $attachment;
             });
         } catch (Throwable $exception) {
-            Storage::disk(self::DISK)->delete($path);
+            if (is_string($path)) {
+                Storage::disk(self::DISK)->delete($path);
+            }
 
             throw $exception;
         }
